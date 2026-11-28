@@ -1,9 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { type LauncherConfig } from '../types/launcher';
+import { DEFAULT_JAVA_ARGUMENTS, migrateJavaArguments } from './javaArguments';
 
-/** Default game JVM flags. Every Java the launcher may run (8–25) must accept all of them. */
-export const DEFAULT_JAVA_ARGUMENTS = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+DisableExplicitGC";
+export { DEFAULT_JAVA_ARGUMENTS } from './javaArguments';
 
 interface ConfigState extends LauncherConfig {
     setConfig: (config: Partial<LauncherConfig>) => void;
@@ -85,9 +85,12 @@ export const useConfigStore = create<ConfigState>()(
                 if (persistedState && typeof persistedState.closeOnLaunch === 'boolean') {
                     persistedState.closeOnLaunch = persistedState.closeOnLaunch ? 'hide-reopen' : 'keep-open';
                 }
+                if (persistedState) {
+                    persistedState.javaArguments = migrateJavaArguments(persistedState.javaArguments);
+                }
                 return persistedState;
             },
-            version: 1,
+            version: 2,
         }
     )
 );

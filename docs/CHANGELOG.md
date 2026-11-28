@@ -1,3 +1,8 @@
+## [5.4.2] — 2026-11-28
+
+### Changed
+- No default JVM flags are added to game launches anymore. The previous tuned string broke on newer Java versions; existing configs that still hold that exact string are cleared on startup, while custom arguments are kept.
+
 ## [5.4.1] — 2026-11-28
 
 ### Fixed

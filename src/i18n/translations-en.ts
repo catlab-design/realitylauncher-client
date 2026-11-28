@@ -362,7 +362,7 @@ export const enTranslations = {
     use_default: "Use Default",
     select: "Select",
     java_args: "Java Arguments",
-    java_args_desc: "JVM arguments for Minecraft. Starts with a tuned default you can change any time; an instance's own arguments replace these.",
+    java_args_desc: "JVM arguments for Minecraft. Empty by default; add flags only if you need them. An instance's own arguments replace these.",
     java_provider: "Download Java from",
     java_provider_desc: "Used by Install below and when a game needs a Java you don't have. Oracle GraalVM (free under Oracle's GFTC license, ~340 MB) can be faster in large modpacks; it is only offered for Java 21 and 25, so Java 8 and 17 still come from Corretto. Java already installed is kept.",
     java_args_placeholder: "Enter Java arguments...",

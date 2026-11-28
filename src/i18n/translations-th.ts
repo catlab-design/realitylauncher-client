@@ -370,7 +370,7 @@ export const thTranslations = {
     use_default: "ใช้ค่าเริ่มต้น",
     select: "เลือก",
     java_args: "Java Arguments",
-    java_args_desc: "JVM arguments สำหรับ Minecraft มีค่าเริ่มต้นที่ปรับไว้แล้ว แก้ได้ทุกเมื่อ ถ้าอินสแตนซ์ตั้งค่าของตัวเองไว้จะใช้ค่านั้นแทน",
+    java_args_desc: "JVM arguments สำหรับ Minecraft ไม่มีค่าเริ่มต้น เพิ่มเฉพาะ flags ที่ต้องการ ถ้าอินสแตนซ์ตั้งค่าของตัวเองไว้จะใช้ค่านั้นแทน",
     java_provider: "ดาวน์โหลด Java จาก",
     java_provider_desc: "ใช้กับปุ่มติดตั้งด้านล่าง และตอนที่เกมต้องใช้ Java ที่ยังไม่มี Oracle GraalVM (ใช้ฟรีภายใต้สัญญาอนุญาต GFTC ของ Oracle ขนาดราว 340 MB) อาจเร็วกว่าในม็อดแพ็กใหญ่ ๆ แต่มีให้เฉพาะ Java 21 และ 25 ส่วน Java 8 และ 17 ยังมาจาก Corretto Java ที่ติดตั้งไว้แล้วจะไม่ถูกเปลี่ยน",
     java_args_placeholder: "เพิ่ม Java arguments...",
