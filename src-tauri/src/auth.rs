@@ -437,33 +437,73 @@ async fn xsts_auth(xbl_token: &str) -> Result<(String, String), String> {
     Ok((token, String::new()))
 }
 
+/// Mojang rate-limits `login_with_xbox` (a shared egress IP or a few quick retries is enough to
+/// trip it), so retry a transient 429 instead of failing the whole sign-in. Keep the total wait
+/// well inside `auth_refresh`'s 30 s budget.
+const MC_LOGIN_MAX_ATTEMPTS: usize = 3;
+const MC_LOGIN_MAX_BACKOFF_MS: u64 = 4_000;
+
+fn mc_login_retry_delay(headers: &reqwest::header::HeaderMap, attempt: usize) -> u64 {
+    const RETRY_AFTER: &str = "retry-after";
+    let from_server = headers
+        .get(RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok())
+        .map(|secs| secs.saturating_mul(1000));
+    from_server
+        .unwrap_or(1_000u64 << (attempt - 1))
+        .min(MC_LOGIN_MAX_BACKOFF_MS)
+}
+
 async fn mc_login(user_hash: &str, xsts_token: &str) -> Result<String, String> {
     let identity_token = format!("XBL3.0 x={user_hash};{xsts_token}");
     let body = serde_json::json!({
         "identityToken": identity_token,
     });
 
-    let resp = crate::http_client::HTTP_CLIENT.clone()
-        .post(MC_LOGIN_URL)
-        .header("Content-Type", "application/json")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("Minecraft auth request failed: {e}"))?;
+    for attempt in 1..=MC_LOGIN_MAX_ATTEMPTS {
+        let resp = crate::http_client::HTTP_CLIENT.clone()
+            .post(MC_LOGIN_URL)
+            .header("Content-Type", "application/json")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("Minecraft auth request failed: {e}"))?;
 
-    if !resp.status().is_success() {
         let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        return Err(format!("Minecraft auth failed (HTTP {status}): {text}"));
+        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            let delay = mc_login_retry_delay(resp.headers(), attempt);
+            let text = resp.text().await.unwrap_or_default();
+            let error = format!("Minecraft auth failed (HTTP {status}): {text}");
+            if attempt == MC_LOGIN_MAX_ATTEMPTS {
+                return Err(error);
+            }
+            log::warn!(
+                "[Auth] Mojang login rate-limited (attempt {}/{}), retrying in {}ms",
+                attempt,
+                MC_LOGIN_MAX_ATTEMPTS,
+                delay
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+            continue;
+        }
+
+        if !status.is_success() {
+            let text = resp.text().await.unwrap_or_default();
+            return Err(format!("Minecraft auth failed (HTTP {status}): {text}"));
+        }
+
+        let data = resp
+            .json::<McLoginResponse>()
+            .await
+            .map_err(|e| format!("MC login parse failed: {e}"))?;
+
+        return data
+            .access_token
+            .ok_or("Minecraft auth missing access_token".to_string());
     }
 
-    let data = resp
-        .json::<McLoginResponse>()
-        .await
-        .map_err(|e| format!("MC login parse failed: {e}"))?;
-
-    data.access_token
-        .ok_or("Minecraft auth missing access_token".to_string())
+    Err("Minecraft auth failed: rate-limited".to_string())
 }
 
 async fn check_entitlements(mc_token: &str) -> Result<(), String> {

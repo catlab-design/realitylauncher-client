@@ -1,3 +1,9 @@
+## [5.4.1] — 2026-11-28
+
+### Fixed
+- Microsoft sign-in now retries a temporary HTTP 429 from Mojang's `login_with_xbox` endpoint (up to three attempts with a short, `Retry-After`-aware backoff), so a brief rate limit no longer fails the login or account link.
+- Sign-ins no longer fail with "Invalid Minecraft certificate: stale signature" when the system clock is a few minutes off; the API now tolerates up to 30 minutes of clock skew.
+
 ## [5.4.0] — 2026-11-24
 
 ### Added
