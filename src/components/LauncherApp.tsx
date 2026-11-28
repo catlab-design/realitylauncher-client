@@ -13,7 +13,8 @@ import { type AuthSession, type Server, type NewsItem, type LauncherConfig, type
 import { playClick, playSucceed, playNotification, setSoundConfig } from "../lib/sounds";
 import { useTranslation } from "../hooks/useTranslation";
 import { useHotswapPrompt } from "../hooks/useHotswapPrompt";
-import { DEFAULT_JAVA_ARGUMENTS, useConfigStore } from "../store/configStore";
+import { useConfigStore } from "../store/configStore";
+import { migrateJavaArguments } from "../store/javaArguments";
 import { useAuthStore } from "../store/authStore";
 import { useGameEvents } from "../hooks/useGameEvents";
 import { useUiStore } from "../store/uiStore";
@@ -375,11 +376,12 @@ function LauncherAppContent() {
       try {
         const savedConfig = await window.api?.getConfig();
         if (!cancelled && savedConfig) {
-          // Players who never set Java arguments get the defaults, saved so the
-          // game launch (which reads config.json) uses them too.
-          if (savedConfig.javaArguments === undefined) {
-            savedConfig.javaArguments = DEFAULT_JAVA_ARGUMENTS;
-            void window.api?.setConfig?.({ javaArguments: DEFAULT_JAVA_ARGUMENTS });
+          // Game launches read config.json, so clear the old tuned default there
+          // as well as in the persisted store. Custom arguments are left alone.
+          const javaArguments = migrateJavaArguments(savedConfig.javaArguments);
+          if (savedConfig.javaArguments !== javaArguments) {
+            savedConfig.javaArguments = javaArguments;
+            void window.api?.setConfig?.({ javaArguments });
           }
           config.setConfig(savedConfig);
           console.log("[Config] Synced from Electron API");

@@ -5,7 +5,7 @@
 | Property | Value |
 |---|---|
 | **Name** | Reality Launcher (package: `ml-tauri-poc`) |
-| **Version** | 5.4.1 |
+| **Version** | 5.4.2 |
 | **License** | GPL-3.0-only |
 | **Description** | ML-Launcher POC with Tauri + Rust — Minecraft launcher |
 | **Copyright** | 2026 CatLab Design <hi@catlabdesign.space> |
@@ -243,9 +243,9 @@ LauncherApp
 | `launchStore` | `store/launchStore.ts` | No | `launchingId` |
 | `progressStore` | `store/progressStore.ts` | No | `isInstalling`, `installProgress`, `operationType`, `installingInstanceId` |
 
-ConfigStore migration (v0→v1): `closeOnLaunch` changed from `boolean` to `'keep-open' | 'hide-reopen' | 'close'`.
+ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep-open' | 'hide-reopen' | 'close'`; v1→v2 clears the old tuned JVM argument string.
 
-`javaArguments` defaults to `DEFAULT_JAVA_ARGUMENTS` (`configStore.ts`): `LauncherApp` writes it to config.json at startup when the key is absent (the game launch reads config.json, not the store). Every flag in it must be accepted by Java 8–25.
+`javaArguments` defaults to `DEFAULT_JAVA_ARGUMENTS` (`store/javaArguments.ts`, re-exported by `configStore.ts`), which is empty: no flags are added to game launches. `LauncherApp` clears the legacy tuned string in config.json at startup (the game launch reads config.json, not the store); custom arguments are kept.
 
 ### 3.5 i18n
 - English: `translations-en.ts` — 1111 keys
