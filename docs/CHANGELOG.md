@@ -1,3 +1,9 @@
+## [5.4.3] — 2026-11-29
+
+### Fixed
+- Server mod sync no longer sits for a minute on a stalled download before reporting a failure. When a CDN accepts the connection but doesn't send response headers, the launcher now gives up after 15 seconds and retries; a temporary upstream outage fails in about 49 seconds instead of about 96. Downloaded file bodies still have no time limit, so large mods and modpacks keep working.
+- Download errors now log the responding host and CDN headers (`via`, `x-served-by`, `x-cache`) plus each retry attempt, so a failure from an upstream CDN is distinguishable from a launcher bug.
+
 ## [5.4.2] — 2026-11-28
 
 ### Changed
