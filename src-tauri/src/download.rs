@@ -2,8 +2,13 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use sha1::Digest as Sha1Digest;
+
+/// Upper bound for waiting on response *headers*. The body stream is left
+/// unbounded — large modpack/JAR downloads legitimately take minutes.
+const RESPONSE_HEADER_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Configuration for batch downloads.
 #[derive(Debug, Clone)]
@@ -197,6 +202,13 @@ async fn download_file_with_retry(
             Ok(size) => return Ok(size),
             Err(e) => {
                 last_err = e;
+                log::warn!(
+                    "[download] {} attempt {}/{} failed: {}",
+                    item.label,
+                    attempt,
+                    max_retries.max(1),
+                    last_err
+                );
                 if is_permanent_http(&last_err) {
                     return Err(last_err);
                 }
@@ -238,6 +250,22 @@ enum HashVariant {
     Sha512,
 }
 
+/// Send a request with a deadline on response headers only. Bodies keep
+/// streaming without a total timeout (see `HTTP_CLIENT`), so big files still work.
+async fn send_with_timeout(
+    req: reqwest::RequestBuilder,
+    deadline: Duration,
+) -> Result<reqwest::Response, String> {
+    match tokio::time::timeout(deadline, req.send()).await {
+        Ok(Ok(resp)) => Ok(resp),
+        Ok(Err(e)) => Err(format!("HTTP_STATUS:0 Network error: {e}")),
+        Err(_) => Err(format!(
+            "HTTP_STATUS:0 No response headers within {:.0}s",
+            deadline.as_secs_f64()
+        )),
+    }
+}
+
 async fn download_file_once(
     client: &reqwest::Client,
     item: &DownloadItem,
@@ -253,17 +281,49 @@ async fn download_file_once(
         let _ = std::fs::remove_file(&tmp_path);
     }
 
-    let resp = client
-        .get(&item.url)
-        .header("User-Agent", "RealityLauncher/2.0")
-        .send()
-        .await
-        .map_err(|e| format!("HTTP_STATUS:0 Network error: {e}"))?;
+    let resp = send_with_timeout(
+        client
+            .get(&item.url)
+            .header("User-Agent", "RealityLauncher/2.0"),
+        RESPONSE_HEADER_TIMEOUT,
+    )
+    .await?;
 
     let status = resp.status();
     if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
+        // Keep the CDN breadcrumbs: an upstream "first byte timeout" is easy
+        // to misread as a launcher bug without the edge that produced it.
+        let host = resp.url().host_str().unwrap_or("unknown").to_string();
+        let via = resp
+            .headers()
+            .get("via")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string();
+        let served_by = resp
+            .headers()
+            .get("x-served-by")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string();
+        let cache = resp
+            .headers()
+            .get("x-cache")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("-")
+            .to_string();
+        let body = match tokio::time::timeout(Duration::from_secs(5), resp.text()).await {
+            Ok(Ok(b)) => b,
+            Ok(Err(e)) => format!("<body read failed: {e}>"),
+            Err(_) => "<body read timed out>".to_string(),
+        };
         let snippet: String = body.chars().take(200).collect();
+        log::warn!(
+            "[download] {} — HTTP {} from {} (via={via}, x-served-by={served_by}, x-cache={cache})",
+            item.label,
+            status.as_u16(),
+            host
+        );
         return Err(format!("HTTP_STATUS:{} {}", status.as_u16(), snippet));
     }
 
@@ -375,6 +435,7 @@ fn is_missing_on_server(err: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn test_is_permanent_http_400_series() {
@@ -464,6 +525,63 @@ mod tests {
         assert!(r.failed.is_empty());
         assert!(r.missing_on_server.is_empty());
         assert_eq!(r.bytes_downloaded, 0);
+    }
+
+    #[tokio::test]
+    async fn header_deadline_aborts_a_server_that_never_sends_headers() {
+        use tokio::io::AsyncWriteExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let held = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            // Accept the request, then stall without sending a single header.
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            let _ = socket.shutdown().await;
+        });
+
+        let client = reqwest::Client::new();
+        let started = Instant::now();
+        let err = send_with_timeout(
+            client.get(format!("http://{addr}/stalled.jar")),
+            Duration::from_millis(150),
+        )
+        .await
+        .err()
+        .expect("a stalled server must fail before the deadline");
+        let elapsed = started.elapsed();
+
+        assert!(err.contains("No response headers"), "unexpected error: {err}");
+        assert!(
+            elapsed < Duration::from_millis(700),
+            "stalled request waited {elapsed:?}; expected a ~150ms abort"
+        );
+        held.abort();
+    }
+
+    #[tokio::test]
+    async fn header_deadline_still_allows_a_fast_response() {
+        use tokio::io::AsyncWriteExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi")
+                .await
+                .unwrap();
+        });
+
+        let client = reqwest::Client::new();
+        let resp = send_with_timeout(
+            client.get(format!("http://{addr}/ok.jar")),
+            Duration::from_millis(1000),
+        )
+        .await
+        .expect("a responsive server must succeed");
+        assert_eq!(resp.status(), reqwest::StatusCode::OK);
+        server.await.unwrap();
     }
 }
 
