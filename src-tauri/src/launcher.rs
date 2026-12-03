@@ -707,6 +707,7 @@ async fn launch_game(
 
     
     emit_progress(&app, "launching", "Launching Minecraft...", 0.95);
+    let (jvm_args, classpath_env) = fit_windows_command_line(jvm_args, &main_class, &game_args, &java_path, &instance_dir)?;
     let all_args: Vec<String> = jvm_args
         .into_iter()
         .chain(std::iter::once(main_class))
@@ -738,6 +739,9 @@ async fn launch_game(
         .current_dir(&instance_dir)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if let Some(cp) = classpath_env {
+        cmd.env("CLASSPATH", cp);
+    }
     if let Some((remove, set)) = crate::wayland::game_env(config_val.native_wayland) {
         for key in remove {
             cmd.env_remove(key);
@@ -2283,6 +2287,130 @@ fn branding_jvm_args(
     args
 }
 
+/// CreateProcess refuses command lines over 32,767 UTF-16 units ("The filename or
+/// extension is too long", os error 206); big modpacks' classpaths get there.
+const WINDOWS_COMMAND_LINE_BUDGET: usize = 30_000;
+
+/// Upper bound of the UTF-16 length Rust's Windows argument quoting produces.
+fn windows_command_line_len<'a>(args: impl IntoIterator<Item = &'a str>) -> usize {
+    args.into_iter()
+        .map(|a| a.encode_utf16().count() + a.matches(['"', '\\']).count() + 3)
+        .sum()
+}
+
+/// One argument quoted for a Java `@argfile`: inside quotes a backslash escapes the next character.
+fn argfile_quote(arg: &str) -> String {
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    for c in arg.chars() {
+        if c == '\\' || c == '"' {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
+fn argfile_contents(args: &[String]) -> String {
+    args.iter().map(|a| argfile_quote(a)).collect::<Vec<_>>().join("\n") + "\n"
+}
+
+/// Removes `-cp`/`-classpath` and its value, returning the classpath.
+fn take_classpath_arg(args: &mut Vec<String>) -> Option<String> {
+    let i = args.iter().position(|a| a == "-cp" || a == "-classpath" || a == "--class-path")?;
+    if i + 1 >= args.len() {
+        return None;
+    }
+    let cp = args.remove(i + 1);
+    args.remove(i);
+    Some(cp)
+}
+
+/// The java launcher reads argument files as bytes in the ANSI code page, like its
+/// command line, so non-ASCII paths (a Thai user name) must be encoded the same way.
+#[cfg(windows)]
+fn encode_for_java_launcher(text: &str) -> Vec<u8> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn WideCharToMultiByte(
+            code_page: u32,
+            flags: u32,
+            wide: *const u16,
+            wide_len: i32,
+            out: *mut u8,
+            out_len: i32,
+            default_char: *const u8,
+            used_default: *mut i32,
+        ) -> i32;
+    }
+    const CP_ACP: u32 = 0;
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    if wide.is_empty() {
+        return Vec::new();
+    }
+    unsafe {
+        let len = WideCharToMultiByte(CP_ACP, 0, wide.as_ptr(), wide.len() as i32, std::ptr::null_mut(), 0, std::ptr::null(), std::ptr::null_mut());
+        if len <= 0 {
+            return text.as_bytes().to_vec();
+        }
+        let mut out = vec![0u8; len as usize];
+        let written = WideCharToMultiByte(CP_ACP, 0, wide.as_ptr(), wide.len() as i32, out.as_mut_ptr(), len, std::ptr::null(), std::ptr::null_mut());
+        if written <= 0 {
+            return text.as_bytes().to_vec();
+        }
+        out.truncate(written as usize);
+        out
+    }
+}
+
+#[cfg(not(windows))]
+fn encode_for_java_launcher(text: &str) -> Vec<u8> {
+    text.as_bytes().to_vec()
+}
+
+/// Keeps the game's command line under the Windows limit. Java 9+ gets its JVM
+/// arguments from an `@argfile` (game arguments, which hold the access token, stay
+/// on the command line); Java 8 has no argfiles, so its classpath moves to `CLASSPATH`.
+/// Returns the JVM arguments to pass and the `CLASSPATH` value to set, if any.
+fn fit_windows_command_line(
+    mut jvm_args: Vec<String>,
+    main_class: &str,
+    game_args: &[String],
+    java_path: &str,
+    instance_dir: &Path,
+) -> Result<(Vec<String>, Option<String>), String> {
+    if !cfg!(windows) {
+        return Ok((jvm_args, None));
+    }
+    let len = windows_command_line_len(
+        std::iter::once(java_path)
+            .chain(jvm_args.iter().map(String::as_str))
+            .chain(std::iter::once(main_class))
+            .chain(game_args.iter().map(String::as_str)),
+    );
+    if len <= WINDOWS_COMMAND_LINE_BUDGET {
+        return Ok((jvm_args, None));
+    }
+    let major = get_java_major_version(java_path).unwrap_or(17);
+    if major >= 9 {
+        let dir = instance_dir.join(".reality");
+        fs::create_dir_all(&dir).map_err(|e| format!("Failed to create {}: {e}", dir.display()))?;
+        let path = dir.join("jvm-args.txt");
+        fs::write(&path, encode_for_java_launcher(&argfile_contents(&jvm_args)))
+            .map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
+        crate::launch_log::info(format!("Command line too long for Windows ({len} chars): JVM arguments passed through {}", path.display()));
+        return Ok((vec![format!("@{}", path.display())], None));
+    }
+    match take_classpath_arg(&mut jvm_args) {
+        Some(cp) => {
+            crate::launch_log::info(format!("Command line too long for Windows ({len} chars): classpath passed through CLASSPATH"));
+            Ok((jvm_args, Some(cp)))
+        }
+        None => Ok((jvm_args, None)),
+    }
+}
+
 fn build_jvm_args(
     version_json: &serde_json::Value,
     classpath: &str,
@@ -3271,6 +3399,31 @@ pub async fn instances_preinstall(app: tauri::AppHandle, id: String) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn argfile_quotes_and_escapes_windows_paths() {
+        assert_eq!(argfile_quote(r"C:\Users\a b\x.jar"), r#""C:\\Users\\a b\\x.jar""#);
+        assert_eq!(argfile_quote(r#"-Dx="y""#), r#""-Dx=\"y\"""#);
+        assert_eq!(argfile_quote("#not-a-comment"), "\"#not-a-comment\"");
+        let args = vec!["-cp".to_string(), r"C:\a.jar;C:\b.jar".to_string()];
+        assert_eq!(argfile_contents(&args), "\"-cp\"\n\"C:\\\\a.jar;C:\\\\b.jar\"\n");
+    }
+
+    #[test]
+    fn take_classpath_arg_removes_flag_and_value() {
+        let mut args: Vec<String> = ["-Xmx4G", "-cp", "a;b", "-Dfoo=1"].map(String::from).to_vec();
+        assert_eq!(take_classpath_arg(&mut args).as_deref(), Some("a;b"));
+        assert_eq!(args, ["-Xmx4G", "-Dfoo=1"]);
+        let mut none: Vec<String> = vec!["-Xmx4G".into()];
+        assert_eq!(take_classpath_arg(&mut none), None);
+    }
+
+    #[test]
+    fn windows_command_line_len_counts_quoting_overhead() {
+        assert_eq!(windows_command_line_len(["ab"]), 5);
+        assert_eq!(windows_command_line_len([r"a\b"]), 7);
+        assert!(windows_command_line_len(std::iter::repeat("x".repeat(100)).take(400).collect::<Vec<_>>().iter().map(String::as_str)) > WINDOWS_COMMAND_LINE_BUDGET);
+    }
 
     fn hs_tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rl-launch-hotswap-{tag}-{}", std::process::id()));
