@@ -1,3 +1,8 @@
+## [5.4.4] — 2026-12-03
+
+### Fixed
+- Launching a large modpack on Windows no longer fails with "The filename or extension is too long. (os error 206)". When the Java command line would go over the Windows limit, the JVM arguments are passed through an argument file (`<instance>/.reality/jvm-args.txt`, written in the system code page so non-ASCII paths still work). Java 8 has no argument files, so the classpath goes through the `CLASSPATH` environment variable instead. Game arguments, including the access token, stay on the command line.
+
 ## [5.4.3] — 2026-11-29
 
 ### Fixed
