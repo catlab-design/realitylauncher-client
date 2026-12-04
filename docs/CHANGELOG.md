@@ -1,3 +1,8 @@
+## [5.4.5] — 2026-12-04
+
+### Fixed
+- Sign-in no longer fails with "Minecraft auth failed (HTTP 429 Too Many Requests)" from Mojang's `login_with_xbox`. The session now expires with the Minecraft token (about 24 hours) instead of the Microsoft access token (about 1 hour), so launches stop re-running the full Microsoft → Mojang sign-in every hour. Cloud requests rejected together now share one refresh: a refresh that finished in the last 60 seconds is reused instead of calling Mojang again for each request.
+
 ## [5.4.4] — 2026-12-03
 
 ### Fixed

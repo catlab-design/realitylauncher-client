@@ -298,6 +298,8 @@ struct XstsResponse {
 #[derive(Debug, Deserialize)]
 struct McLoginResponse {
     access_token: Option<String>,
+    /// Seconds; Mojang issues ~86400 (24 h).
+    expires_in: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -455,7 +457,8 @@ fn mc_login_retry_delay(headers: &reqwest::header::HeaderMap, attempt: usize) ->
         .min(MC_LOGIN_MAX_BACKOFF_MS)
 }
 
-async fn mc_login(user_hash: &str, xsts_token: &str) -> Result<String, String> {
+/// Returns the Minecraft access token and its lifetime in seconds.
+async fn mc_login(user_hash: &str, xsts_token: &str) -> Result<(String, Option<i64>), String> {
     let identity_token = format!("XBL3.0 x={user_hash};{xsts_token}");
     let body = serde_json::json!({
         "identityToken": identity_token,
@@ -498,8 +501,10 @@ async fn mc_login(user_hash: &str, xsts_token: &str) -> Result<String, String> {
             .await
             .map_err(|e| format!("MC login parse failed: {e}"))?;
 
+        let expires_in = data.expires_in;
         return data
             .access_token
+            .map(|t| (t, expires_in))
             .ok_or("Minecraft auth missing access_token".to_string());
     }
 
@@ -943,7 +948,7 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
         }
     };
 
-    let mc_token = match mc_login(&user_hash, &xsts_token).await {
+    let (mc_token, mc_expires_in) = match mc_login(&user_hash, &xsts_token).await {
         Ok(t) => t,
         Err(e) => {
             return PollResult {
@@ -1010,7 +1015,9 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
         access_token: Some(mc_token.clone()),
         refresh_token: ms_refresh_token.clone(),
         api_token: api_token.clone(),
-        expires_at: ms_expires_in.map(|secs| chrono::Utc::now().timestamp_millis() + secs * 1000),
+        expires_at: mc_expires_in
+            .or(ms_expires_in)
+            .map(|secs| chrono::Utc::now().timestamp_millis() + secs * 1000),
         avatar_url: None,
         avatar_source: None,
         auth_type: "microsoft".into(),
@@ -1026,7 +1033,7 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
             uuid,
             access_token: mc_token,
             refresh_token: ms_refresh_token,
-            expires_in: ms_expires_in,
+            expires_in: mc_expires_in.or(ms_expires_in),
             api_token,
             api_token_expires_at,
             catid_linked: if linking { Some(true) } else { None },
@@ -1064,6 +1071,21 @@ fn refresh_lock() -> &'static tokio::sync::Mutex<()> {
     REFRESH_LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
+/// When the Microsoft -> Minecraft chain last completed. Several cloud requests that
+/// get a 401 together each force a refresh; they queue on `refresh_lock`, and without
+/// this each one re-ran the chain, hitting Mojang's `login_with_xbox` back to back
+/// until it answered 429. A chain this recent already minted fresh tokens.
+static LAST_CHAIN_OK: once_cell::sync::Lazy<std::sync::Mutex<Option<std::time::Instant>>> =
+    once_cell::sync::Lazy::new(|| std::sync::Mutex::new(None));
+const FORCED_REFRESH_COALESCE: std::time::Duration = std::time::Duration::from_secs(60);
+
+fn chain_ran_recently() -> bool {
+    LAST_CHAIN_OK
+        .lock()
+        .unwrap()
+        .is_some_and(|at| at.elapsed() < FORCED_REFRESH_COALESCE)
+}
+
 async fn auth_refresh_core(force: bool) -> AuthCommandResult {
     let _guard = refresh_lock().lock().await;
     let session = match get_session_inner() {
@@ -1089,7 +1111,7 @@ async fn auth_refresh_core(force: bool) -> AuthCommandResult {
         chrono::Utc::now().timestamp_millis() > exp - 300_000
     });
 
-    if !force && !is_expired {
+    if (!force && !is_expired) || (force && !is_expired && chain_ran_recently()) {
         return AuthCommandResult {
             ok: true,
             account: get_session_inner(),
@@ -1199,7 +1221,7 @@ async fn auth_refresh_core(force: bool) -> AuthCommandResult {
         }
     };
 
-    let mc_token = match mc_login(&user_hash, &xsts_token).await {
+    let (mc_token, mc_expires_in) = match mc_login(&user_hash, &xsts_token).await {
         Ok(t) => t,
         Err(e) => {
             return AuthCommandResult {
@@ -1210,7 +1232,13 @@ async fn auth_refresh_core(force: bool) -> AuthCommandResult {
         }
     };
 
-    let expires_at = ms_expires_in.map(|secs| chrono::Utc::now().timestamp_millis() + secs * 1000);
+    // `access_token` is the Minecraft token, so track its lifetime (~24 h), not the
+    // Microsoft access token's (~1 h): using the latter re-ran the whole chain,
+    // `login_with_xbox` included, on every launch after the first hour.
+    let expires_at = mc_expires_in
+        .or(ms_expires_in)
+        .map(|secs| chrono::Utc::now().timestamp_millis() + secs * 1000);
+    *LAST_CHAIN_OK.lock().unwrap() = Some(std::time::Instant::now());
 
     if let Ok(mut s) = SESSION.lock() {
         if let Some(ref mut stored) = *s {
