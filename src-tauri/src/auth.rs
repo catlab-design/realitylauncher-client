@@ -836,7 +836,17 @@ pub async fn start_device_code_auth() -> DeviceCodeStartResult {
 }
 
 #[tauri::command]
-pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>) -> PollResult {
+pub async fn poll_device_code_auth(
+    app: tauri::AppHandle,
+    device_code: String,
+    is_linking: Option<bool>,
+) -> PollResult {
+    // After Microsoft approves, the Xbox -> Minecraft -> Reality chain takes several
+    // seconds; the sign-in dialog shows each step instead of the code it no longer needs.
+    let progress = |stage: &str| {
+        use tauri::Emitter;
+        let _ = app.emit("ms-login-progress", serde_json::json!({ "stage": stage }));
+    };
     let client_id = match ensure_client_id().await {
         Ok(id) => id,
         Err(e) => {
@@ -893,7 +903,8 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
     if let Some(ref err) = token_data.error {
         let (msg, _) = map_ms_error(err, token_data.error_description.as_deref());
         let status = match err.as_str() {
-            "authorization_pending" => "pending".to_string(),
+            // slow_down only asks for a longer interval; the code is still good.
+            "authorization_pending" | "slow_down" => "pending".to_string(),
             "expired_token" => "expired".to_string(),
             _ => "error".to_string(),
         };
@@ -922,6 +933,7 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
     let ms_refresh_token = token_data.refresh_token;
     let ms_expires_in = token_data.expires_in;
 
+    progress("xbox");
     let (xbl_token, user_hash) = match xbl_auth(&ms_access_token).await {
         Ok(r) => r,
         Err(e) => {
@@ -948,6 +960,7 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
         }
     };
 
+    progress("minecraft");
     let (mc_token, mc_expires_in) = match mc_login(&user_hash, &xsts_token).await {
         Ok(t) => t,
         Err(e) => {
@@ -961,6 +974,7 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
         }
     };
 
+    progress("profile");
     if let Err(e) = check_entitlements(&mc_token).await {
         return PollResult {
             status: "error".into(),
@@ -988,6 +1002,7 @@ pub async fn poll_device_code_auth(device_code: String, is_linking: Option<bool>
     let current_session = get_session_inner();
     let api_token_override = current_session.as_ref().and_then(|s| s.api_token.clone());
 
+    progress("reality");
     let (api_token, api_token_expires_at, link_switched, old_cat_id) = match exchange_with_ml_api(
         &mc_token,
         &uuid,

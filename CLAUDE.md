@@ -5,7 +5,7 @@
 | Property | Value |
 |---|---|
 | **Name** | Reality Launcher (package: `ml-tauri-poc`) |
-| **Version** | 5.4.6 |
+| **Version** | 5.4.7 |
 | **License** | GPL-3.0-only |
 | **Description** | ML-Launcher POC with Tauri + Rust — Minecraft launcher |
 | **Copyright** | 2026 CatLab Design <hi@catlabdesign.space> |
@@ -282,7 +282,7 @@ ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep
 ### 4.2 Rust Commands by Module
 | Module | Key Commands |
 |---|---|
-| **auth** | `login_microsoft`, `login_catid`, `start_device_code_auth`, `poll_device_code_auth`, `get_session`, `logout`, `auth_refresh`, `register_catid`, `check_registration_status`, `forgot_password`, `reset_password`, `login_catid_token`, `link_catid`, `set_active_session`, `auth_unlink` |
+| **auth** | `login_microsoft`, `login_catid`, `start_device_code_auth`, `poll_device_code_auth` (emits `ms-login-progress` `{stage: xbox|minecraft|profile|reality}` after Microsoft approves; the UI polls one request at a time), `get_session`, `logout`, `auth_refresh`, `register_catid`, `check_registration_status`, `forgot_password`, `reset_password`, `login_catid_token`, `link_catid`, `set_active_session`, `auth_unlink` |
 | **config** | `config_get`, `config_set`, `config_get_minecraft_dir`, `config_migrate_minecraft_dir` (emits `migrate-progress`/`migrate-cancelled`/`instances-updated`), `cancel_migrate`, `reset_config` (preserves `minecraft_dir`), `get_system_ram`, `get_max_ram` |
 | **instances** | `instances_list`, `instances_get`, `instances_create`, `instances_update`, `instances_delete`, `instances_duplicate`, `instances_set_icon` |
 | **download** | `download_batch()`, `download_file()`, `DownloadItem`, `DownloadConfig`, `BatchResult` — shared concurrent engine used by modpack and cloud |

@@ -1,3 +1,10 @@
+## [5.4.7] — 2026-12-15
+
+### Fixed
+- Microsoft sign-in no longer leaves you unsure whether it worked. After you approve the code, the dialog now shows each step (approved, Xbox Live, Minecraft, account check, Reality) instead of the code that is no longer needed, and it can't be closed halfway through. While it waits, it says it is waiting for you in the browser and shows when the code expires.
+- Microsoft sign-in no longer stops halfway when finishing it takes more than 5 seconds. Checks used to overlap: a second check re-sent the already-used code, got "Session expired", and stopped the flow. Checks now wait for each other, and Microsoft's "slow down" reply counts as still waiting instead of an error.
+- An expired code, a declined sign-in or a failure now appears in the dialog with a "Get a new code" button; before, the dialog kept showing the old code with no message.
+
 ## [5.4.6] — 2026-12-15
 
 ### Fixed
