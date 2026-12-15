@@ -514,7 +514,7 @@ pub fn get_java_major_version(java_path: &str) -> Result<i32, String> {
         java_path.to_string()
     };
 
-    let mut cmd = Command::new(&check_path);
+    let mut cmd = Command::new(crate::win_path::java_safe_or_same(Path::new(&check_path)));
     cmd.arg("-version")
         .stderr(Stdio::piped())
         .stdout(Stdio::piped());
@@ -615,6 +615,8 @@ async fn launch_game(
     emit_progress(&app, "java", "Resolving Java...", 0.70);
     let java_path =
         crate::java::ensure_compatible_java(&app, &instance, &config_val, required_java).await?;
+    // java.exe can't start from a folder its code page can't spell (a Thai user name).
+    let java_path = crate::win_path::java_safe_or_same(Path::new(&java_path));
     crate::launch_log::info(format!(
         "Java: {} (Java {} or newer needed)",
         crate::launch_log::display_path(&java_path),
@@ -697,13 +699,20 @@ async fn launch_game(
     extend_with_hotswap(&mut jvm_args, hotswap_plan.as_ref());
 
     
-    let (main_class, game_args) = build_game_args(
+    let (main_class, mut game_args) = build_game_args(
         &effective_version_json,
         &session,
         &instance_dir,
         &assets_dir,
         &instance,
     )?;
+    let game_cwd = java_safe_paths(
+        &mut jvm_args,
+        &mut game_args,
+        &[&minecraft_dir_val, &instance_dir, &assets_dir, &libraries_dir, &natives_dir],
+        &instance_dir,
+        &natives_dir,
+    );
 
     
     emit_progress(&app, "launching", "Launching Minecraft...", 0.95);
@@ -736,7 +745,7 @@ async fn launch_game(
         None => Command::new(&java_path),
     };
     cmd.args(&all_args)
-        .current_dir(&instance_dir)
+        .current_dir(&game_cwd)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cp) = classpath_env {
@@ -1404,19 +1413,20 @@ async fn run_loader_installer(
     minecraft_dir: &Path,
     watch: Option<LaunchWatch<'_>>,
 ) -> Result<(), String> {
-    let mut cmd = tokio::process::Command::new(installer_java(java_path, watch).await);
+    let installer_java = crate::win_path::java_safe_or_same(Path::new(&installer_java(java_path, watch).await));
+    let mut cmd = tokio::process::Command::new(installer_java);
     cmd.args([
         "-jar",
-        &installer_path.to_string_lossy(),
+        &crate::win_path::java_safe_or_same(installer_path),
         "--installClient",
-        &minecraft_dir.to_string_lossy(),
+        &crate::win_path::java_safe_or_same(minecraft_dir),
     ])
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
     .kill_on_drop(true);
     if let Some(installer_dir) = installer_path.parent() {
-        cmd.current_dir(installer_dir);
+        cmd.current_dir(crate::win_path::java_safe_or_same(installer_dir));
     }
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
@@ -2367,6 +2377,40 @@ fn encode_for_java_launcher(text: &str) -> Vec<u8> {
 #[cfg(not(windows))]
 fn encode_for_java_launcher(text: &str) -> Vec<u8> {
     text.as_bytes().to_vec()
+}
+
+/// Rewrites the game's paths so java.exe can read them on Windows when they hold
+/// characters outside the ANSI code page (a Thai user or folder name), and moves
+/// LWJGL's native extraction and Java's temp folder off an unreadable user folder.
+/// Returns the working directory to start the game in.
+fn java_safe_paths(jvm_args: &mut Vec<String>, game_args: &mut [String], roots: &[&Path], instance_dir: &Path, natives_dir: &Path) -> PathBuf {
+    let mut unsafe_roots = crate::win_path::rewrite_roots(jvm_args, roots);
+    unsafe_roots.extend(crate::win_path::rewrite_roots(game_args, roots));
+
+    // Temp and LWJGL's default extract folder (named after the Windows user) sit under
+    // the user profile; point both at the game's own folder when Java can't spell it.
+    let temp = std::env::temp_dir();
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    if !crate::win_path::ansi_safe(&temp.to_string_lossy()) || !crate::win_path::ansi_safe(&user) {
+        let natives = crate::win_path::java_safe_or_same(natives_dir);
+        if crate::win_path::ansi_safe(&natives) {
+            let tmp = natives_dir.join("tmp");
+            let _ = fs::create_dir_all(&tmp);
+            jvm_args.insert(0, format!("-Djava.io.tmpdir={}", crate::win_path::java_safe_or_same(&tmp)));
+            jvm_args.insert(0, format!("-Dorg.lwjgl.system.SharedLibraryExtractPath={natives}"));
+        }
+    }
+
+    unsafe_roots.sort();
+    unsafe_roots.dedup();
+    for root in &unsafe_roots {
+        crate::launch_log::warn(format!(
+            "The folder {root} has characters Java can't read with this PC's language for non-Unicode programs, \
+             and Windows has no short name for it. If the game doesn't start, move the Minecraft folder \
+             to a path with English letters only (Settings > Game), or set Windows' language for non-Unicode programs to Thai."
+        ));
+    }
+    PathBuf::from(crate::win_path::java_safe_or_same(instance_dir))
 }
 
 /// Keeps the game's command line under the Windows limit. Java 9+ gets its JVM

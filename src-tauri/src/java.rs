@@ -575,7 +575,7 @@ pub fn test_java_execution(java_path: String) -> serde_json::Value {
         return serde_json::json!({ "ok": false, "error": "ไม่พบ Java" });
     }
 
-    let mut cmd = std::process::Command::new(&java_path);
+    let mut cmd = std::process::Command::new(crate::win_path::java_safe_or_same(Path::new(&java_path)));
     cmd.arg("-version")
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
