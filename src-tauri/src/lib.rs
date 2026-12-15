@@ -35,4 +35,5 @@ pub mod telemetry;
 pub mod update;
 pub mod wardrobe;
 pub mod wayland;
+pub mod win_path;
 pub mod window;

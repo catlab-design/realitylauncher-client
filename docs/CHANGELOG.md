@@ -1,3 +1,8 @@
+## [Unreleased] — 2026-12-15
+
+### Fixed
+- Windows: the game, Java detection, `java -version` checks and the Forge/NeoForge installer now work when a path has Thai (or other non-English) characters, such as a Thai Windows user name, on a PC whose language for non-Unicode programs isn't Thai. `java.exe` reads its command line and its own folder in that code page, so those characters became `?`. Paths it can't read are now passed in their Windows short (8.3) form. When the Windows user name or temp folder is affected, Java's temp folder and LWJGL's native extraction move to the instance's `natives/tmp`. If a drive has no short names, the launch log says to move the Minecraft folder to an English-only path.
+
 ## [5.4.5] — 2026-12-04
 
 ### Fixed

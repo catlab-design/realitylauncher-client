@@ -166,6 +166,7 @@ src-tauri/
     ├── instances.rs                  # Instance CRUD + copy_dir_recursive_with_progress
     ├── op_guard.rs                   # Exclusive/shared operation guard (migration vs install/sync/launch)
     ├── perf_tools.rs                 # Linux game wrappers: mangohud --dlsym / gamemoderun (+ linux_perf_tools command)
+    ├── win_path.rs                   # Windows: ansi_safe()/java_safe() swap paths java.exe can't read in the ANSI code page (Thai user names) for 8.3 short names; rewrite_roots() for launch args
     ├── wayland.rs                    # Wayland sessions: XWayland by default for launcher (GDK_BACKEND) and game (no WAYLAND_DISPLAY)
     ├── java.rs                       # Java detection/installation
     ├── modrinth.rs                   # Modrinth API
@@ -425,6 +426,8 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 
 27. **Windows command-line limit** — CreateProcess caps a command line at 32,767 UTF-16 units (os error 206). `fit_windows_command_line` in `launcher.rs` measures the game command on Windows; over 30,000 it writes the JVM arguments to `<instance>/.reality/jvm-args.txt` (Java argfile quoting, ANSI code page like java.exe's own argv) and passes `@<file>`, or on Java 8 (no argfiles) moves `-cp` into `CLASSPATH`. Game arguments (access token) always stay on the command line
 28. **Mojang auth rate limit** — `login_with_xbox` answers 429 when called too often. `Session.expires_at` tracks the Minecraft token's `expires_in` (~24 h), not the Microsoft access token's (~1 h), so `auth_refresh` before each launch skips the chain while the token is valid. Forced refreshes (cloud 401 retries in `cloud.rs`) reuse a chain that finished within 60 s (`LAST_CHAIN_OK` in `auth.rs`) instead of each calling Mojang
+
+29. **Non-ASCII paths on Windows** — `java.exe` reads argv, argfiles and its own install folder in the ANSI code page, so a Thai path on a non-Thai-locale PC reaches Java as `?`. Every Java spawn goes through `win_path`: the java path (`java_safe_or_same`, also in `get_java_major_version`/`test_java_execution`/the loader installer), and in `launch_game` `java_safe_paths` rewrites the Minecraft/instance/assets/libraries/natives roots in all args to 8.3 short names, starts the game in the short instance dir, and when `%TEMP%` or `%USERNAME%` is unsafe adds `-Djava.io.tmpdir=<natives>/tmp` and `-Dorg.lwjgl.system.SharedLibraryExtractPath=<natives>`. Short names can be off on non-system drives; then the launch log warns. Run this before `fit_windows_command_line` so the argfile is lossless
 
 ---
 

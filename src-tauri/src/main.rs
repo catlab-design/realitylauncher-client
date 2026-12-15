@@ -39,6 +39,7 @@ mod telemetry;
 mod update;
 mod wardrobe;
 mod wayland;
+mod win_path;
 mod window;
 
 fn main() {
