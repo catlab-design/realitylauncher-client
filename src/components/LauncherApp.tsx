@@ -22,6 +22,7 @@ import { useProgressStore } from "../store/progressStore";
 import { PerfTab } from "./PerfTab";
 import { useShallow } from "zustand/react/shallow";
 import { useStableCallback } from "../hooks/useStableCallback";
+import type { MicrosoftLoginStage } from "./auth/MicrosoftVerificationModal";
 import { isPageHidden } from "../lib/pageVisibility";
 import { apiUrl } from "../lib/apiBase";
 import { effectiveVisuals } from "../lib/performanceMode";
@@ -132,6 +133,7 @@ function LauncherAppContent() {
   } | null>(null);
   const [deviceCodePolling, setDeviceCodePolling] = useState(false);
   const [deviceCodeError, setDeviceCodeError] = useState<string | null>(null);
+  const [deviceCodeStage, setDeviceCodeStage] = useState<MicrosoftLoginStage | null>(null);
   const [isLinkingMicrosoft, setIsLinkingMicrosoft] = useState(false);
   const [serverRefreshTrigger, setServerRefreshTrigger] = useState(0);
   const [notificationRefreshTrigger, setNotificationRefreshTrigger] = useState(0);
@@ -800,65 +802,114 @@ function LauncherAppContent() {
   useEffect(() => {
     if (!deviceCodePolling || !deviceCodeData) return;
 
-    const pollInterval = setInterval(async () => {
+    // One request at a time: after approval a poll runs the whole Xbox -> Minecraft ->
+    // Reality chain, which can outlast the interval. An overlapping poll re-sent the
+    // already-redeemed code, got "Session expired" and stopped the flow mid sign-in.
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const offProgress = window.api?.onMsLoginProgress?.((p: { stage: MicrosoftLoginStage }) => {
+      if (!cancelled) setDeviceCodeStage(p.stage);
+    });
+    const fail = (message: string) => {
+      setDeviceCodePolling(false);
+      setDeviceCodeStage(null);
+      setDeviceCodeError(message);
+      setIsLinkingMicrosoft(false);
+    };
+
+    const poll = async () => {
+      if (cancelled) return;
       if (Date.now() >= deviceCodeData.expiresAt) {
-        setDeviceCodePolling(false);
-        setDeviceCodeError(t('code_expired_retry'));
+        fail(t('code_expired_retry'));
         return;
       }
-      if (window.api?.pollDeviceCodeAuth) {
-        try {
-          const result = await window.api.pollDeviceCodeAuth(deviceCodeData.deviceCode, isLinkingMicrosoft);
-
-          if (result.status === "success" && result.session) {
-            const newSession: AuthSession = {
-              username: result.session.username,
-              uuid: result.session.uuid,
-              accessToken: result.session.accessToken,
-              refreshToken: result.session.refreshToken,
-              tokenExpiresAt: result.session.expiresIn ? Date.now() + (result.session.expiresIn * 1000) : undefined,
-              apiToken: result.session.apiToken,
-              apiTokenExpiresAt: result.session.apiTokenExpiresAt ? new Date(result.session.apiTokenExpiresAt).getTime() : undefined,
-              catidLinked: !!result.session.catidLinked,
-              authType: "microsoft",
-              createdAt: Date.now(),
-            };
-
-            addAccount(newSession);
-            setSession(newSession);
-
-            setDeviceCodeModalOpen(false);
-            setDeviceCodePolling(false);
-            setDeviceCodeData(null);
-            setDeviceCodeError(null);
-            setIsLinkingMicrosoft(false);
-
-            if (result.linkSwitched) {
-              toast.success(
-                t('link_success') +
-                ' ' +
-                t('link_migrated_from').replace('{oldCatID}', String(result.oldCatID))
-              );
-            } else {
-              toast.success(t('welcome_user').replace('{username}', newSession.username));
-            }
-          } else if (result.status === "expired") {
-            setDeviceCodePolling(false);
-            setDeviceCodeError(result.error || t('error_expired_code'));
-            setIsLinkingMicrosoft(false);
-          } else if (result.status === "error") {
-            setDeviceCodePolling(false);
-            setDeviceCodeError(result.error || t('error_occurred'));
-            setIsLinkingMicrosoft(false);
-          }
-        } catch (error) {
-          console.error("[Auth] Polling error:", error);
-        }
+      if (!window.api?.pollDeviceCodeAuth) return;
+      let result: Awaited<ReturnType<typeof window.api.pollDeviceCodeAuth>> | null = null;
+      try {
+        result = await window.api.pollDeviceCodeAuth(deviceCodeData.deviceCode, isLinkingMicrosoft);
+      } catch (error) {
+        console.error("[Auth] Polling error:", error);
       }
-    }, 5000);
 
-    return () => clearInterval(pollInterval);
+      if (result?.status === "success" && result.session) {
+        // The backend is signed in now; reflect it even if the dialog went away meanwhile.
+        const newSession: AuthSession = {
+          username: result.session.username,
+          uuid: result.session.uuid,
+          accessToken: result.session.accessToken,
+          refreshToken: result.session.refreshToken,
+          tokenExpiresAt: result.session.expiresIn ? Date.now() + (result.session.expiresIn * 1000) : undefined,
+          apiToken: result.session.apiToken,
+          apiTokenExpiresAt: result.session.apiTokenExpiresAt ? new Date(result.session.apiTokenExpiresAt).getTime() : undefined,
+          catidLinked: !!result.session.catidLinked,
+          authType: "microsoft",
+          createdAt: Date.now(),
+        };
+
+        addAccount(newSession);
+        setSession(newSession);
+
+        setDeviceCodeModalOpen(false);
+        setDeviceCodePolling(false);
+        setDeviceCodeData(null);
+        setDeviceCodeError(null);
+        setDeviceCodeStage(null);
+        setIsLinkingMicrosoft(false);
+
+        if (result.linkSwitched) {
+          toast.success(
+            t('link_success') +
+            ' ' +
+            t('link_migrated_from').replace('{oldCatID}', String(result.oldCatID))
+          );
+        } else {
+          toast.success(t('welcome_user').replace('{username}', newSession.username));
+        }
+        return;
+      }
+      if (cancelled) return;
+      if (result?.status === "expired") {
+        fail(result.error && result.error !== "expired" ? result.error : t('code_expired_retry'));
+      } else if (result?.status === "error") {
+        fail(result.error || t('error_occurred'));
+      } else {
+        // Pending, or a network hiccup: ask again.
+        timer = setTimeout(poll, 5000);
+      }
+    };
+    timer = setTimeout(poll, 5000);
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      offProgress?.();
+    };
   }, [deviceCodePolling, deviceCodeData, isLinkingMicrosoft]);
+
+  // A new code (or none) starts the dialog over at the waiting step.
+  useEffect(() => {
+    setDeviceCodeStage(null);
+  }, [deviceCodeData]);
+
+  const retryDeviceCode = async () => {
+    setDeviceCodeError(null);
+    try {
+      const result = await window.api?.startDeviceCodeAuth?.();
+      if (!result?.ok || !result.deviceCode || !result.userCode) {
+        setDeviceCodeError(result?.error || t('request_code_failed'));
+        return;
+      }
+      setDeviceCodeData({
+        deviceCode: result.deviceCode,
+        userCode: result.userCode,
+        verificationUri: result.verificationUri || "https://microsoft.com/link",
+        expiresAt: Date.now() + ((result.expiresIn || 900) * 1000),
+      });
+      setDeviceCodePolling(true);
+    } catch {
+      setDeviceCodeError(t('request_code_failed'));
+    }
+  };
 
   const updateConfig = async (newConfig: Partial<LauncherConfig>) => {
     // A local-store failure (e.g. storage quota) must never stop the save to disk below.
@@ -1285,6 +1336,7 @@ function LauncherAppContent() {
           verificationUri: result.verificationUri || "https://microsoft.com/link",
           expiresAt: Date.now() + ((result.expiresIn || 900) * 1000),
         });
+        setDeviceCodeError(null);
         setDeviceCodePolling(true);
         setDeviceCodeModalOpen(true);
         setIsLinkingMicrosoft(true);
@@ -1325,6 +1377,7 @@ function LauncherAppContent() {
     selectAccount: useStableCallback(selectAccount),
     removeAccountFromList: useStableCallback(removeAccountFromList),
     handleLinkMicrosoft: useStableCallback(handleLinkMicrosoft),
+    retryDeviceCode: useStableCallback(retryDeviceCode),
     handleLogout: useStableCallback(handleLogout),
     updateConfig: useStableCallback(updateConfig),
     handleBrowseJava: useStableCallback(handleBrowseJava),
@@ -1374,6 +1427,9 @@ function LauncherAppContent() {
         setDeviceCodeData={setDeviceCodeData}
         setDeviceCodeError={setDeviceCodeError}
         setDeviceCodePolling={setDeviceCodePolling}
+        deviceCodeStage={deviceCodeStage}
+        deviceCodeError={deviceCodeError}
+        retryDeviceCode={stable.retryDeviceCode}
         setIsLinkingMicrosoft={setIsLinkingMicrosoft}
         handleCatIDLogin={stable.handleCatIDLogin}
         catIDRegisterOpen={catIDRegisterOpen}

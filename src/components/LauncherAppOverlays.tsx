@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { LoginModal } from "./auth/LoginModal";
 import { CatIDLoginModal } from "./auth/CatIDLoginModal";
-import { MicrosoftVerificationModal } from "./auth/MicrosoftVerificationModal";
+import { MicrosoftVerificationModal, type MicrosoftLoginStage } from "./auth/MicrosoftVerificationModal";
 import { MCHead } from "./ui/MCHead";
 import { Icons } from "./ui/Icons";
 import { useMotionPreset } from "../lib/motion";
@@ -82,6 +82,9 @@ interface LauncherAppOverlaysProps {
   setDeviceCodeData: Dispatch<SetStateAction<DeviceCodeData | null>>;
   setDeviceCodeError: Dispatch<SetStateAction<string | null>>;
   setDeviceCodePolling: Dispatch<SetStateAction<boolean>>;
+  deviceCodeStage: MicrosoftLoginStage | null;
+  deviceCodeError: string | null;
+  retryDeviceCode: () => void;
   setIsLinkingMicrosoft: Dispatch<SetStateAction<boolean>>;
   handleCatIDLogin: (username: string, password: string) => Promise<boolean>;
   catIDRegisterOpen: boolean;
@@ -144,6 +147,9 @@ function LauncherAppOverlaysImpl({
   setDeviceCodeData,
   setDeviceCodeError,
   setDeviceCodePolling,
+  deviceCodeStage,
+  deviceCodeError,
+  retryDeviceCode,
   setIsLinkingMicrosoft,
   handleCatIDLogin,
   catIDRegisterOpen,
@@ -270,6 +276,9 @@ function LauncherAppOverlaysImpl({
       <MicrosoftVerificationModal
         isOpen={deviceCodeModalOpen}
         data={deviceCodeData}
+        stage={deviceCodeStage}
+        error={deviceCodeError}
+        onRetry={retryDeviceCode}
         onClose={() => {
           setDeviceCodeModalOpen(false);
           setDeviceCodePolling(false);

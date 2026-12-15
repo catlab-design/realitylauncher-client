@@ -144,6 +144,7 @@ declare global {
       checkDirEmpty: (path: string) => Promise<boolean>;
       onMigrateProgress: (cb: (data: { phase: string; percent: number }) => void) => () => void;
       onMigrateCancelled: (cb: () => void) => () => void;
+      onMsLoginProgress: (cb: (data: { stage: "xbox" | "minecraft" | "profile" | "reality" }) => void) => () => void;
       getColorThemes: () => Promise<Record<ColorTheme, ColorThemeInfo>>;
       
       logout: () => Promise<void>;
