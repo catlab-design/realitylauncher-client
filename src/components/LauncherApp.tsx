@@ -516,26 +516,25 @@ function LauncherAppContent() {
     }
   }, [activeTab, pickedServer, getRpcStatusFromTab]);
 
+  // Enabling resets the elapsed timer, so it must not re-run on page changes.
+  const [rpcReady, setRpcReady] = useState(false);
   useEffect(() => {
     if (!isInitialized || !window.api) return;
-
-    if (config.discordRPCEnabled) {
-      window.api.discordRPCSetEnabled?.(true);
-      sendRpcStatus();
-    } else {
-      window.api.discordRPCSetEnabled?.(false);
-    }
-  }, [config.discordRPCEnabled, sendRpcStatus, isInitialized]);
+    let cancelled = false;
+    setRpcReady(false);
+    Promise.resolve(window.api.discordRPCSetEnabled?.(!!config.discordRPCEnabled))
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled && config.discordRPCEnabled) setRpcReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.discordRPCEnabled, isInitialized]);
 
   useEffect(() => {
-    if (!isInitialized || !window.api || !config.discordRPCEnabled) return;
-
-    const removeStoppedListener = window.api.onGameStopped?.(sendRpcStatus);
-
-    return () => {
-      removeStoppedListener?.();
-    };
-  }, [config.discordRPCEnabled, sendRpcStatus, isInitialized]);
+    if (rpcReady) sendRpcStatus();
+  }, [rpcReady, sendRpcStatus]);
 
   useEffect(() => {
     const fetchAnnouncements = async () => {

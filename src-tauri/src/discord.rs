@@ -14,7 +14,13 @@ struct DiscordState {
     client: Option<DiscordIpcClient>,
     is_ready: bool,
     is_initializing: bool,
+    /// Elapsed-time origin while browsing the launcher: set at startup and when
+    /// Rich Presence is turned back on, never on a page change.
     start_timestamp: i64,
+    /// Elapsed-time origin while a game is launching or running.
+    game_start_timestamp: Option<i64>,
+    /// Last launcher page sent (status, server name, server icon), shown again when the game closes.
+    last_launcher_status: Option<(String, Option<String>, Option<String>)>,
     enabled: bool,
     last_game_status: Option<String>,
     last_game_server_name: Option<String>,
@@ -33,6 +39,8 @@ static STATE: Lazy<Mutex<DiscordState>> = Lazy::new(|| {
         is_ready: false,
         is_initializing: false,
         start_timestamp: chrono::Utc::now().timestamp(),
+        game_start_timestamp: None,
+        last_launcher_status: None,
         enabled: true,
         last_game_status: None,
         last_game_server_name: None,
@@ -191,18 +199,23 @@ pub async fn discord_rpc_set_enabled(enabled: bool) -> Result<(), String> {
     println!("[Discord RPC] set_enabled: {enabled}");
 
     let mut config = crate::config::config_get();
-    config.discord_rpc_enabled = enabled;
-    crate::config::config_set(config).map_err(|e| e.to_string())?;
+    if config.discord_rpc_enabled != enabled {
+        config.discord_rpc_enabled = enabled;
+        crate::config::config_set(config).map_err(|e| e.to_string())?;
+    }
 
     {
         let mut state = STATE.lock().map_err(|e| e.to_string())?;
+        let was_enabled = state.enabled;
         state.enabled = enabled;
         if !enabled {
             drop(state);
             disconnect();
             return Ok(());
         }
-        state.start_timestamp = chrono::Utc::now().timestamp();
+        if !was_enabled {
+            state.start_timestamp = chrono::Utc::now().timestamp();
+        }
     }
 
     if enabled {
@@ -274,9 +287,9 @@ async fn discord_rpc_update_raw(
 
     ensure_connected().await;
 
-    let (is_ready, start_ts) = {
+    let (is_ready, launcher_start_ts, game_start_ts) = {
         let state = STATE.lock().map_err(|e| e.to_string())?;
-        (state.is_ready, state.start_timestamp)
+        (state.is_ready, state.start_timestamp, state.game_start_timestamp)
     };
 
     if !is_ready {
@@ -324,6 +337,11 @@ async fn discord_rpc_update_raw(
             _ => username,
         };
     }
+
+    let start_ts = match final_status.as_str() {
+        "playing" | "launching" => game_start_ts.unwrap_or(launcher_start_ts),
+        _ => launcher_start_ts,
+    };
 
     let mut small_image = None;
     let mut small_text = None;
@@ -403,6 +421,9 @@ pub async fn discord_rpc_update(
         }
 
         if status == "playing" || status == "launching" {
+            if status == "launching" || state.game_start_timestamp.is_none() {
+                state.game_start_timestamp = Some(chrono::Utc::now().timestamp());
+            }
             state.last_game_status = Some(status.clone());
             state.last_game_server_name = server_name.clone();
             state.last_game_server_icon = server_icon.clone();
@@ -420,8 +441,19 @@ pub async fn discord_rpc_update(
             state.last_game_cloud_id = None;
             state.last_game_whereabouts = None;
             state.last_game_team = None;
+            state.game_start_timestamp = None;
+        } else {
+            state.last_launcher_status = Some((status.clone(), server_name.clone(), server_icon.clone()));
         }
     }
+
+    // The game closed: show the launcher page the player is on again, not a generic idle card.
+    let (status, server_name, server_icon) = if status == "idle" {
+        let state = STATE.lock().map_err(|e| e.to_string())?;
+        state.last_launcher_status.clone().unwrap_or((status, server_name, server_icon))
+    } else {
+        (status, server_name, server_icon)
+    };
 
     let (whereabouts, team) = {
         let state = STATE.lock().map_err(|e| e.to_string())?;

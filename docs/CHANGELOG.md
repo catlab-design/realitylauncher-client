@@ -1,3 +1,10 @@
+## [Unreleased] — 2026-12-15
+
+### Fixed
+- Discord Rich Presence elapsed timer no longer resets on every page change. Switching tabs used to re-run "enable Rich Presence", which restarted the timer and rewrote config.json; now the timer starts when the launcher opens (or Rich Presence is turned back on), and a game launch gets its own timer from Play.
+- A page change right after turning Rich Presence on is no longer dropped while Discord is still connecting.
+- When the game closes, Discord shows the launcher page you are on again instead of "On Main Menu / Choosing a server...".
+
 ## [5.4.5] — 2026-12-04
 
 ### Fixed
