@@ -24,6 +24,19 @@ const REPROBE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 static USE_BACKUP: AtomicBool = AtomicBool::new(false);
 static PROBE_STARTED: AtomicBool = AtomicBool::new(false);
+static FIRST_PROBE_DONE: AtomicBool = AtomicBool::new(false);
+
+/// Waits (up to `max`) for the start-up probe, so a request made right after
+/// launch doesn't go to a domain that is about to be switched away from.
+pub async fn wait_first_probe(max: Duration) {
+    let deadline = tokio::time::Instant::now() + max;
+    while PROBE_STARTED.load(Ordering::SeqCst)
+        && !FIRST_PROBE_DONE.load(Ordering::SeqCst)
+        && tokio::time::Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
 
 /// The domain API calls currently go to.
 pub fn active_domain() -> &'static str {
@@ -35,9 +48,8 @@ pub fn active_domain() -> &'static str {
 }
 
 /// `https://api.reality.<domain>` for a given domain.
-/// Temporally Fix as Force Load notpumpkins for now
 pub fn api_url_for(domain: &str) -> String {
-    format!("https://api.reality.notpumpkins.dev")
+    format!("https://api.reality.{domain}")
 }
 
 /// Base URL of the Reality API on the currently active domain.
@@ -66,13 +78,14 @@ pub fn api_urls() -> Vec<String> {
     vec![api_url_for(active), api_url_for(other)]
 }
 
-/// Moves a URL on a `*.notpumpkins.dev` host to the same subdomain on the
-/// backup domain while the backup is active. Other URLs are returned unchanged.
+/// Moves a URL on the inactive domain to the same subdomain on the active one,
+/// in either direction. URLs saved or served with the old domain (CatSkinC
+/// default, CDN links in release manifests, stored asset URLs) follow the
+/// switch. Other URLs are returned unchanged.
 pub fn rewrite_url(url: &str) -> String {
-    if !USE_BACKUP.load(Ordering::SeqCst) {
-        return url.to_string();
-    }
-    swap_domain(url, PRIMARY_DOMAIN, BACKUP_DOMAIN)
+    let active = active_domain();
+    let inactive = if active == PRIMARY_DOMAIN { BACKUP_DOMAIN } else { PRIMARY_DOMAIN };
+    swap_domain(url, inactive, active)
 }
 
 /// Replaces `from` with `to` when it is the registrable domain of the URL's
@@ -151,7 +164,9 @@ pub fn start(app: tauri::AppHandle) {
     }
     tauri::async_runtime::spawn(async move {
         loop {
-            if refresh().await {
+            let changed = refresh().await;
+            FIRST_PROBE_DONE.store(true, Ordering::SeqCst);
+            if changed {
                 use tauri::Emitter;
                 let _ = app.emit("api-base-changed", api_url());
             }
@@ -198,6 +213,20 @@ mod tests {
         ] {
             assert_eq!(swap_domain(url, PRIMARY_DOMAIN, BACKUP_DOMAIN), url);
         }
+    }
+
+    #[test]
+    fn rewrite_moves_inactive_domain_to_active() {
+        // Primary active (default): old-domain URLs move to the primary.
+        assert_eq!(
+            rewrite_url(&format!("https://storage-skin.{BACKUP_DOMAIN}/x")),
+            format!("https://storage-skin.{PRIMARY_DOMAIN}/x")
+        );
+        assert_eq!(
+            rewrite_url(&format!("https://cdn.reality.{PRIMARY_DOMAIN}/a")),
+            format!("https://cdn.reality.{PRIMARY_DOMAIN}/a")
+        );
+        assert_eq!(rewrite_url("https://api.modrinth.com/x"), "https://api.modrinth.com/x");
     }
 
     #[test]

@@ -64,7 +64,7 @@ export async function startMicrosoftLoginFlow({
       setDeviceCodeModalOpen(false);
       setDeviceCodePolling(false);
       setDeviceCodeData(null);
-      toast.error(t("request_code_failed"));
+      toast.error(result.error ? `${t("request_code_failed")}: ${result.error}` : t("request_code_failed"));
       return false;
     }
 

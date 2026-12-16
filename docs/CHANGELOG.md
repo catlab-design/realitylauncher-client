@@ -1,4 +1,9 @@
-## [Unreleased] — 2026-12-16
+## [5.4.9] — 2026-12-16
+
+### Fixed
+- Microsoft sign-in no longer fails with "Could not request code" when the Reality API can't be reached right after start-up. Sign-in now waits for the start-up domain check, tries the API on both domains, and falls back to the built-in Microsoft client id when neither answers. The error message now says what failed.
+- Links saved with the old domain (the CatSkinC default server, CDN download links, stored image URLs) move to whichever domain is working, in either direction. Since `notpumpkins.dev` became the primary domain, `catlabdesign.space` links were no longer moved.
+- The backup API domain is used again when the primary is down; `api_url_for` had been fixed to `notpumpkins.dev` for every domain.
 
 ### Changed
 - Reality API calls now use `api.reality.notpumpkins.dev` first; `api.reality.catlabdesign.space` remains the automatic backup when the primary `/health` check fails.

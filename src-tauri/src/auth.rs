@@ -29,6 +29,35 @@ fn oauth_config_cell() -> &'static Mutex<Option<OAuthConfig>> {
 
 const OAUTH_CACHE_TTL_MS: i64 = 600_000;
 
+/// Public Microsoft device-flow client id, used when no API domain answers
+/// `/oauth/config`, so sign-in can still start during an API outage.
+const FALLBACK_MS_CLIENT_ID: &str = "1d500075-0bac-43ba-a987-3e35771c7354";
+
+async fn fetch_client_id(base: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct OAuthCfgResp {
+        #[serde(rename = "microsoftDeviceClientId")]
+        microsoft_device_client_id: Option<String>,
+    }
+
+    let resp = crate::http_client::HTTP_CLIENT
+        .get(format!("{base}/oauth/config"))
+        .timeout(std::time::Duration::from_secs(15))
+        .reality_api()
+        .send()
+        .await
+        .map_err(|e| format!("{base}: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("{base}: HTTP {}", resp.status()));
+    }
+    resp.json::<OAuthCfgResp>()
+        .await
+        .map_err(|e| format!("{base}: bad OAuth config: {e}"))?
+        .microsoft_device_client_id
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| format!("{base}: no Microsoft client id"))
+}
+
 async fn ensure_client_id() -> Result<String, String> {
     let now = chrono::Utc::now().timestamp_millis();
     {
@@ -40,24 +69,26 @@ async fn ensure_client_id() -> Result<String, String> {
         }
     }
 
-    let resp = crate::http_client::HTTP_CLIENT.get(format!("{API_URL}/oauth/config")).reality_api().send()
-        .await
-        .map_err(|e| format!("Failed to fetch OAuth config: {e}"))?;
-
-    #[derive(Deserialize)]
-    struct OAuthCfgResp {
-        #[serde(rename = "microsoftDeviceClientId")]
-        microsoft_device_client_id: Option<String>,
+    crate::domains::wait_first_probe(std::time::Duration::from_secs(8)).await;
+    let mut errors = Vec::new();
+    let mut client_id = None;
+    for base in crate::domains::api_urls() {
+        match fetch_client_id(&base).await {
+            Ok(id) => {
+                client_id = Some(id);
+                break;
+            }
+            Err(e) => errors.push(e),
+        }
     }
-
-    let data = resp
-        .json::<OAuthCfgResp>()
-        .await
-        .map_err(|e| format!("Bad OAuth config response: {e}"))?;
-
-    let client_id = data
-        .microsoft_device_client_id
-        .ok_or_else(|| "Microsoft Client ID not returned by server".to_string())?;
+    let Some(client_id) = client_id else {
+        // Not cached: the next sign-in retries the API.
+        log::warn!(
+            "[Auth] OAuth config unavailable ({}); using the built-in client id",
+            errors.join("; ")
+        );
+        return Ok(FALLBACK_MS_CLIENT_ID.to_string());
+    };
 
     let mut cached = oauth_config_cell().lock().map_err(|e| e.to_string())?;
     *cached = Some(OAuthConfig {
