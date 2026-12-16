@@ -45,6 +45,23 @@ pub static HTTP_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
         .expect("Failed to build HTTP client")
 });
 
+/// `e` with its causes, e.g. "error sending request for url (…) | client error (Connect) |
+/// dns error | failed to lookup address information". reqwest's own message stops at the first
+/// line, which hides whether DNS, TCP, TLS or a timeout failed.
+pub fn describe(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        let text = c.to_string();
+        if !out.contains(&text) {
+            out.push_str(" | ");
+            out.push_str(&text);
+        }
+        cause = c.source();
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,5 +83,26 @@ mod tests {
     fn non_reality_requests_carry_no_version_header() {
         let req = HTTP_CLIENT.get("https://api.modrinth.com/v2/project/x").build().unwrap();
         assert!(req.headers().get("x-launcher-version").is_none());
+    }
+
+    #[test]
+    fn describe_lists_causes() {
+        let inner = std::io::Error::new(std::io::ErrorKind::Other, "dns error");
+        let outer = std::io::Error::new(std::io::ErrorKind::Other, inner);
+        assert_eq!(describe(&outer), "dns error");
+        #[derive(Debug)]
+        struct Wrap(std::io::Error);
+        impl std::fmt::Display for Wrap {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("error sending request")
+            }
+        }
+        impl std::error::Error for Wrap {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let e = Wrap(std::io::Error::new(std::io::ErrorKind::Other, "tls handshake eof"));
+        assert_eq!(describe(&e), "error sending request | tls handshake eof");
     }
 }
