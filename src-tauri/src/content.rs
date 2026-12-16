@@ -371,7 +371,7 @@ pub async fn instance_install_content(
     }
 }
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

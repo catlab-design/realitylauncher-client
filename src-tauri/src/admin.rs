@@ -7,7 +7,7 @@
 use crate::http_client::RealityApi;
 use serde_json::{json, Value};
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 
 fn api_token() -> Result<String, String> {
     crate::auth::get_session()
@@ -99,7 +99,7 @@ pub async fn admin_save_setting(setting_key: String, value: String) -> Value {
 
 #[tauri::command]
 pub fn get_system_info(app: tauri::AppHandle) -> Value {
-    json!({ "apiUrl": API_URL, "version": app.package_info().version.to_string() })
+    json!({ "apiUrl": API_URL.to_string(), "version": app.package_info().version.to_string() })
 }
 
 #[tauri::command]

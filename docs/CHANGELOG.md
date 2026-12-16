@@ -1,3 +1,13 @@
+## [5.4.8] — 2026-12-16
+
+### Fixed
+- Auto-update works again. Since 5.1.0 the launcher checks each update's minisign signature (`<installer>.minisig`), but the GitHub release build never produced signature files, so every update was downloaded, failed the check, and was deleted without a message. The release build now signs every installer (and refuses to publish unsigned ones), and a failed update download shows an error and is retried after 5 minutes instead of never again for that version.
+- The start-up update check no longer gets lost. It ran on the splash screen and announced the update before the listener that starts the download existed, so the next try came 30 minutes later. Auto-update now acts on the check result itself, 5 seconds after start-up and then every 30 minutes.
+
+### Changed
+- Updates come from GitHub Releases (`releases/latest/download/latest.json`) instead of the R2 CDN. The Reality API's `/launcher/latest` is the fallback. Installer downloads from `github.com` are allowed; the signature check is unchanged.
+- Backup domain: every Reality service is also served on `notpumpkins.dev` with the same subdomains (for example `api.reality.notpumpkins.dev`). The launcher checks `api.reality.catlabdesign.space/health` at start-up and every 5 minutes; when it does not answer with the expected reply (down, or the domain lapsed), API calls, CDN update downloads, the CatSkinC default server and the Discord button move to `notpumpkins.dev` until it answers again.
+
 ## [5.4.7] — 2026-12-15
 
 ### Fixed

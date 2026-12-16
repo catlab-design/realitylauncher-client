@@ -11,7 +11,6 @@ use std::sync::Mutex;
 
 use once_cell::sync::Lazy;
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
 
 /// Minisign public key that every update package is signed with. The matching
 /// secret key lives only in CI (`MINISIGN_SECRET_KEY`); see `.gitlab-ci.yml`.
@@ -24,11 +23,19 @@ const API_URL: &str = "https://api.reality.catlabdesign.space";
 /// never installed.
 const UPDATE_PUBLIC_KEY: &str = "RWR0izgZgSF+UT4+SE/KtkbCVfqCAQOuGi2E3F4JXh48dkRkkIuLBakP";
 
+/// Release manifest attached to the newest GitHub release. GitHub redirects
+/// `releases/latest/download/<asset>` to the newest non-draft release, so this
+/// needs no API call (and no API rate limit).
+const GITHUB_LATEST_JSON: &str =
+    "https://github.com/catlab-design/realitylauncher-client/releases/latest/download/latest.json";
+
 /// Hosts an update installer (and its detached signature) may be served from.
-/// A tampered `/launcher/latest` response can name a download URL, but it can't
-/// point the client at a host outside this set.
+/// A tampered manifest can name a download URL, but it can't point the client
+/// at a host outside this set.
 const ALLOWED_DOWNLOAD_HOSTS: &[&str] = &[
+    "github.com",
     "cdn.reality.catlabdesign.space",
+    "cdn.reality.notpumpkins.dev",
     "gitlab.com",
 ];
 
@@ -183,88 +190,43 @@ fn percent_decode(s: &str) -> String {
 
 #[tauri::command]
 pub async fn check_latest_version(app: tauri::AppHandle) -> LatestVersionResult {
+    use tauri::Emitter;
     let current = app.package_info().version.to_string();
-    let url = format!("{}/launcher/latest", API_URL);
 
-    let client = crate::http_client::HTTP_CLIENT.clone();
-    match client.get(&url).reality_api().send().await {
-        Ok(response) => {
-            if !response.status().is_success() {
-                return LatestVersionResult {
-                    ok: false,
-                    current,
-                    latest: None,
-                    update_available: None,
-                    release_date: None,
-                    changelog: None,
-                    download_url: None,
-                    error: Some(format!("HTTP {}", response.status())),
-                };
+    match fetch_latest_release().await {
+        Ok(data) => {
+            let latest = data.version.trim().to_string();
+            let update_available = compare_versions(&latest, &current) > 0;
+            let download_url = platform_download_url(&data);
+
+            // Push-style events for the Electron-era listeners
+            // (UpdateTab/LauncherApp register onUpdateAvailable etc.);
+            // the returned result stays the primary channel.
+            if update_available {
+                let _ = app.emit(
+                    "update-available",
+                    serde_json::json!({
+                        "version": latest.clone(),
+                        "releaseDate": data.release_date.clone(),
+                    }),
+                );
+            } else {
+                let _ = app.emit("update-not-available", serde_json::json!({}));
             }
 
-            match response.json::<LatestReleasePayload>().await {
-                Ok(data) => {
-                    let latest = data.version.trim().to_string();
-                    let update_available = compare_versions(&latest, &current) > 0;
-                    let download_url = data
-                        .downloads
-                        .as_ref()
-                        .and_then(|d| d.get(get_platform_key()).cloned());
-
-                    // Push-style events for the Electron-era listeners
-                    // (UpdateTab/LauncherApp register onUpdateAvailable etc.);
-                    // the returned result stays the primary channel.
-                    {
-                        use tauri::Emitter;
-                        if update_available {
-                            let _ = app.emit(
-                                "update-available",
-                                serde_json::json!({
-                                    "version": latest.clone(),
-                                    "releaseDate": data.release_date.clone(),
-                                }),
-                            );
-                        } else {
-                            let _ = app.emit("update-not-available", serde_json::json!({}));
-                        }
-                    }
-
-                    LatestVersionResult {
-                        ok: true,
-                        current,
-                        latest: Some(latest),
-                        update_available: Some(update_available),
-                        release_date: data.release_date,
-                        changelog: data.changelog,
-                        download_url,
-                        error: None,
-                    }
-                }
-                Err(e) => {
-                    use tauri::Emitter;
-                    let _ = app.emit(
-                        "update-error",
-                        serde_json::json!({ "message": format!("Failed to parse response: {}", e) }),
-                    );
-                    LatestVersionResult {
-                        ok: false,
-                        current,
-                        latest: None,
-                        update_available: None,
-                        release_date: None,
-                        changelog: None,
-                        download_url: None,
-                        error: Some(format!("Failed to parse response: {}", e)),
-                    }
-                }
+            LatestVersionResult {
+                ok: true,
+                current,
+                latest: Some(latest),
+                update_available: Some(update_available),
+                release_date: data.release_date,
+                changelog: data.changelog,
+                download_url,
+                error: None,
             }
         }
         Err(e) => {
-            use tauri::Emitter;
-            let _ = app.emit(
-                "update-error",
-                serde_json::json!({ "message": format!("Failed to connect to API: {}", e) }),
-            );
+            let _ = app.emit("update-error", serde_json::json!({ "message": e.clone() }));
             LatestVersionResult {
                 ok: false,
                 current,
@@ -273,7 +235,7 @@ pub async fn check_latest_version(app: tauri::AppHandle) -> LatestVersionResult 
                 release_date: None,
                 changelog: None,
                 download_url: None,
-                error: Some(format!("Failed to connect to API: {}", e)),
+                error: Some(e),
             }
         }
     }
@@ -287,18 +249,49 @@ struct UpdateDownloadProgress {
     total: u64,
 }
 
-async fn fetch_latest_release() -> Result<LatestReleasePayload, String> {
-    let resp = crate::http_client::HTTP_CLIENT.clone()
-        .get(format!("{}/launcher/latest", API_URL)).reality_api()
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+async fn fetch_manifest(url: &str, reality_api: bool) -> Result<LatestReleasePayload, String> {
+    let mut req = crate::http_client::HTTP_CLIENT
+        .get(url)
+        .timeout(std::time::Duration::from_secs(20));
+    if reality_api {
+        req = req.reality_api();
+    }
+    let resp = req.send().await.map_err(|e| format!("{url}: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
+        return Err(format!("{url}: HTTP {}", resp.status()));
     }
     resp.json::<LatestReleasePayload>()
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| format!("{url}: {e}"))
+}
+
+/// The newest release: GitHub Releases first, then the Reality API on each
+/// domain (active one first). The first source that answers wins.
+async fn fetch_latest_release() -> Result<LatestReleasePayload, String> {
+    let mut errors = Vec::new();
+    match fetch_manifest(GITHUB_LATEST_JSON, false).await {
+        Ok(p) => return Ok(p),
+        Err(e) => errors.push(e),
+    }
+    for base in crate::domains::api_urls() {
+        match fetch_manifest(&format!("{base}/launcher/latest"), true).await {
+            Ok(p) => return Ok(p),
+            Err(e) => errors.push(e),
+        }
+    }
+    log::warn!("[Update] No update source answered: {}", errors.join("; "));
+    Err(format!("No update source answered ({})", errors.join("; ")))
+}
+
+/// This platform's installer URL from the manifest, moved to the backup
+/// domain when the primary one is down.
+fn platform_download_url(payload: &LatestReleasePayload) -> Option<String> {
+    payload
+        .downloads
+        .as_ref()
+        .and_then(|d| d.get(get_platform_key()))
+        .filter(|u| !u.is_empty())
+        .map(|u| crate::domains::rewrite_url(u))
 }
 
 /// Resets the in-flight flag when a `download_update` call returns, on every path.
@@ -320,6 +313,21 @@ impl Drop for InFlightGuard {
 /// the user also clicks "Download") can't write the same file concurrently.
 #[tauri::command]
 pub async fn download_update(app: tauri::AppHandle) -> serde_json::Value {
+    use tauri::Emitter;
+    let result = download_update_inner(&app).await;
+    if result.get("ok").and_then(|v| v.as_bool()) != Some(true) {
+        let message = result
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Update download failed")
+            .to_string();
+        log::error!("[Update] Download failed: {message}");
+        let _ = app.emit("update-error", serde_json::json!({ "message": message }));
+    }
+    result
+}
+
+async fn download_update_inner(app: &tauri::AppHandle) -> serde_json::Value {
     use futures_util::StreamExt;
     use std::io::Write;
     use tauri::Emitter;
@@ -365,11 +373,7 @@ pub async fn download_update(app: tauri::AppHandle) -> serde_json::Value {
         }
     }
 
-    let url = match payload
-        .downloads
-        .as_ref()
-        .and_then(|d| d.get(get_platform_key()).cloned())
-    {
+    let url = match platform_download_url(&payload) {
         Some(u) => u,
         None => {
             return serde_json::json!({ "ok": false, "error": "No download available for this platform" })
@@ -742,6 +746,9 @@ mod tests {
         assert!(host_is_allowed("https://cdn.reality.catlabdesign.space/client/4.1.0/app.AppImage"));
         assert!(host_is_allowed("https://CDN.Reality.CatLabDesign.Space/x"));
         assert!(host_is_allowed("https://gitlab.com/api/v4/x"));
+        assert!(host_is_allowed("https://github.com/catlab-design/realitylauncher-client/releases/download/v5.4.8/x.exe"));
+        assert!(host_is_allowed("https://cdn.reality.notpumpkins.dev/client/5.4.8/x.exe"));
+        assert!(!host_is_allowed("https://github.com.evil.com/x"));
         // Wrong scheme, wrong host, look-alike host, and embedded-userinfo tricks.
         assert!(!host_is_allowed("http://cdn.reality.catlabdesign.space/x"));
         assert!(!host_is_allowed("https://evil.com/x"));

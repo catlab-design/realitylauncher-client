@@ -235,7 +235,7 @@ pub fn discord_rpc_is_connected() -> bool {
 async fn fetch_instance_team(cloud_id: &str) -> Option<Option<String>> {
     let token = crate::auth::get_session_inner()?.api_token?;
     let resp = crate::http_client::HTTP_CLIENT.clone()
-        .get(format!("https://api.reality.catlabdesign.space/instances/{}", cloud_id)).reality_api()
+        .get(format!("{}/instances/{}", crate::domains::api_url(), cloud_id)).reality_api()
         .header("Authorization", format!("Bearer {token}"))
         .send()
         .await
@@ -387,9 +387,10 @@ async fn discord_rpc_update_raw(
     }
 
     let button_text = format!("Reality Launcher v{}", env!("CARGO_PKG_VERSION"));
+    let button_url = format!("https://reality.{}", crate::domains::active_domain());
     activity = activity.buttons(vec![discord_rich_presence::activity::Button::new(
         &button_text,
-        "https://reality.catlabdesign.space",
+        &button_url,
     )]);
 
     let send_result = {

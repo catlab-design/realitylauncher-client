@@ -33,6 +33,10 @@ fn default_catskinc_host() -> String {
 }
 
 fn default_catskinc_url() -> String {
+    crate::domains::rewrite_url(&configured_catskinc_url())
+}
+
+fn configured_catskinc_url() -> String {
     let host = default_catskinc_host();
     if host == CATSKINC_DEFAULT_HOST {
         return CATSKINC_DEFAULT_URL.to_string();
@@ -97,7 +101,7 @@ const CATSKINC_MAX_SKIN_SIZE: u32 = 8192;
 const CATSKINC_SESSION_REFRESH_MARGIN_MS: u64 = 60_000;
 const CATSKINC_SESSION_DEFAULT_TTL_MS: u64 = 1_800_000;
 const CATSKINC_DOWNLOAD_SIGNATURE_TTL_SECS: u64 = 300;
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 const PROFILE_CACHE_TTL_MS: u64 = 600_000;
 const PROFILE_CACHE_FILE: &str = "minecraft-profile-cache.json";
 

@@ -428,6 +428,7 @@ export const thTranslations = {
     update_auto_restart_in: "อัปเดต v{version} พร้อมแล้ว · รีสตาร์ทใน {seconds} วิ",
     update_restart_now: "รีสตาร์ทเลย",
     update_later: "ภายหลัง",
+    update_download_failed: "ดาวน์โหลดอัปเดต v{version} ไม่สำเร็จ จะลองใหม่ในอีกไม่กี่นาที",
     disable_hotswap: "ปิด hotswap บนเครื่องนี้",
     disable_hotswap_desc: "ไม่เสนอให้อัปเดตแพ็กระหว่างเล่นเกมอีก การอัปเดตจะมีผลเมื่อเปิดเกมครั้งถัดไป",
     hotswap_prompt: "แพ็กอัปเดตแล้ว – ใช้เลยไหม?",
