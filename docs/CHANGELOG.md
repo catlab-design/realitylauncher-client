@@ -1,6 +1,7 @@
 ## [5.4.10] — 2026-12-16
 
 ### Fixed
+- Sign-in and other account errors now show the underlying cause (for example a DNS lookup failure, a TLS error or a timeout) instead of only "error sending request", so network problems on a player's PC can be told apart.
 - Installed servers in the Library show their icon and banner again. The image links saved in each `instance.json` at install time point at `catlabdesign.space`; they are now moved to the working domain when the Library loads.
 
 ## [5.4.9] — 2026-12-16

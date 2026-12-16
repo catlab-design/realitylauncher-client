@@ -46,13 +46,13 @@ async fn fetch_client_id(base: &str) -> Result<String, String> {
         .reality_api()
         .send()
         .await
-        .map_err(|e| format!("{base}: {e}"))?;
+        .map_err(|e| format!("{base}: {}", crate::http_client::describe(&e)))?;
     if !resp.status().is_success() {
         return Err(format!("{base}: HTTP {}", resp.status()));
     }
     resp.json::<OAuthCfgResp>()
         .await
-        .map_err(|e| format!("{base}: bad OAuth config: {e}"))?
+        .map_err(|e| format!("{base}: bad OAuth config: {}", crate::http_client::describe(&e)))?
         .microsoft_device_client_id
         .filter(|id| !id.is_empty())
         .ok_or_else(|| format!("{base}: no Microsoft client id"))
@@ -409,7 +409,7 @@ async fn xbl_auth(ms_access_token: &str) -> Result<(String, String), String> {
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("XBL request failed: {e}"))?;
+        .map_err(|e| format!("XBL request failed: {}", crate::http_client::describe(&e)))?;
 
     if !resp.status().is_success() {
         return Err(format!("Xbox Live auth failed ({})", resp.status()));
@@ -418,7 +418,7 @@ async fn xbl_auth(ms_access_token: &str) -> Result<(String, String), String> {
     let data = resp
         .json::<XblResponse>()
         .await
-        .map_err(|e| format!("XBL parse failed: {e}"))?;
+        .map_err(|e| format!("XBL parse failed: {}", crate::http_client::describe(&e)))?;
 
     let token = data.token.ok_or("XBL missing Token")?;
     let uhs = data
@@ -448,12 +448,12 @@ async fn xsts_auth(xbl_token: &str) -> Result<(String, String), String> {
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("XSTS request failed: {e}"))?;
+        .map_err(|e| format!("XSTS request failed: {}", crate::http_client::describe(&e)))?;
 
     let data = resp
         .json::<XstsResponse>()
         .await
-        .map_err(|e| format!("XSTS parse failed: {e}"))?;
+        .map_err(|e| format!("XSTS parse failed: {}", crate::http_client::describe(&e)))?;
 
     let token = data.token.ok_or_else(|| {
         if let Some(err) = data.x_err {
@@ -502,7 +502,7 @@ async fn mc_login(user_hash: &str, xsts_token: &str) -> Result<(String, Option<i
             .json(&body)
             .send()
             .await
-            .map_err(|e| format!("Minecraft auth request failed: {e}"))?;
+            .map_err(|e| format!("Minecraft auth request failed: {}", crate::http_client::describe(&e)))?;
 
         let status = resp.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
@@ -530,7 +530,7 @@ async fn mc_login(user_hash: &str, xsts_token: &str) -> Result<(String, Option<i
         let data = resp
             .json::<McLoginResponse>()
             .await
-            .map_err(|e| format!("MC login parse failed: {e}"))?;
+            .map_err(|e| format!("MC login parse failed: {}", crate::http_client::describe(&e)))?;
 
         let expires_in = data.expires_in;
         return data
@@ -548,7 +548,7 @@ async fn check_entitlements(mc_token: &str) -> Result<(), String> {
         .header("Authorization", format!("Bearer {mc_token}"))
         .send()
         .await
-        .map_err(|e| format!("Entitlement check failed: {e}"))?;
+        .map_err(|e| format!("Entitlement check failed: {}", crate::http_client::describe(&e)))?;
 
     if !resp.status().is_success() {
         return Err(format!("เธ•เธฃเธงเธเธชเธญเธ Minecraft เธฅเนเธกเน€เธซเธฅเธง ({})", resp.status()));
@@ -557,7 +557,7 @@ async fn check_entitlements(mc_token: &str) -> Result<(), String> {
     let data = resp
         .json::<McEntitlements>()
         .await
-        .map_err(|e| format!("Entitlement parse failed: {e}"))?;
+        .map_err(|e| format!("Entitlement parse failed: {}", crate::http_client::describe(&e)))?;
 
     let items = data.items.unwrap_or_default();
     if items.is_empty() {
@@ -573,7 +573,7 @@ async fn mc_profile(mc_token: &str) -> Result<(String, String), String> {
         .header("Authorization", format!("Bearer {mc_token}"))
         .send()
         .await
-        .map_err(|e| format!("Profile request failed: {e}"))?;
+        .map_err(|e| format!("Profile request failed: {}", crate::http_client::describe(&e)))?;
 
     if !resp.status().is_success() {
         return Err(format!("Profile fetch failed ({})", resp.status()));
@@ -582,7 +582,7 @@ async fn mc_profile(mc_token: &str) -> Result<(String, String), String> {
     let data = resp
         .json::<McProfile>()
         .await
-        .map_err(|e| format!("Profile parse failed: {e}"))?;
+        .map_err(|e| format!("Profile parse failed: {}", crate::http_client::describe(&e)))?;
 
     let uuid = data.id.ok_or("Profile missing id")?;
     let name = data.name.ok_or("Profile missing name")?;
@@ -635,14 +635,14 @@ async fn minecraft_certificate_proof(mc_token: &str, uuid: &str) -> Result<serde
         .timeout(std::time::Duration::from_secs(15))
         .send()
         .await
-        .map_err(|e| format!("certificate request failed: {e}"))?;
+        .map_err(|e| format!("certificate request failed: {}", crate::http_client::describe(&e)))?;
     if !resp.status().is_success() {
         return Err(format!("certificate request returned HTTP {}", resp.status()));
     }
     let cert: Certificate = resp
         .json()
         .await
-        .map_err(|e| format!("certificate parse failed: {e}"))?;
+        .map_err(|e| format!("certificate parse failed: {}", crate::http_client::describe(&e)))?;
 
     // Mojang wraps PKCS#8 / SPKI DER in "RSA PRIVATE/PUBLIC KEY" PEM labels; only the base64 matters.
     let pem_body = |pem: &str| -> String {
@@ -654,14 +654,14 @@ async fn minecraft_certificate_proof(mc_token: &str, uuid: &str) -> Result<serde
     };
     let private_der = base64::engine::general_purpose::STANDARD
         .decode(pem_body(&cert.key_pair.private_key))
-        .map_err(|e| format!("private key decode failed: {e}"))?;
+        .map_err(|e| format!("private key decode failed: {}", crate::http_client::describe(&e)))?;
     let key_pair = RsaKeyPair::from_pkcs8(&private_der)
         .or_else(|_| RsaKeyPair::from_der(&private_der))
         .map_err(|e| format!("private key rejected: {e}"))?;
 
     // Same instant Mojang signed: Java's Instant.toEpochMilli truncates sub-millisecond digits, as does chrono.
     let expires_at = chrono::DateTime::parse_from_rfc3339(&cert.expires_at)
-        .map_err(|e| format!("expiresAt parse failed: {e}"))?
+        .map_err(|e| format!("expiresAt parse failed: {}", crate::http_client::describe(&e)))?
         .timestamp_millis();
 
     let timestamp = chrono::Utc::now().timestamp_millis();
@@ -709,7 +709,7 @@ async fn exchange_with_ml_api(
                 .json(&body)
                 .send()
                 .await
-                .map_err(|e| format!("Link request failed: {e}"))?;
+                .map_err(|e| format!("Link request failed: {}", crate::http_client::describe(&e)))?;
 
             if resp.status().is_success() {
                 let data =
@@ -745,7 +745,7 @@ async fn exchange_with_ml_api(
         .json(&body)
         .send()
         .await
-        .map_err(|e| format!("ML API login request failed: {e}"))?;
+        .map_err(|e| format!("ML API login request failed: {}", crate::http_client::describe(&e)))?;
 
     if resp.status() == 404 || resp.status() == 405 {
         resp = client
@@ -755,7 +755,7 @@ async fn exchange_with_ml_api(
             .json(&body)
             .send()
             .await
-            .map_err(|e| format!("ML API link fallback failed: {e}"))?;
+            .map_err(|e| format!("ML API link fallback failed: {}", crate::http_client::describe(&e)))?;
     }
 
     if resp.status().is_success() {
