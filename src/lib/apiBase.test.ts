@@ -6,7 +6,7 @@ afterEach(() => setApiBase(PRIMARY_API_BASE_URL));
 describe("apiUrl", () => {
   it("builds an absolute URL on the Reality API", () => {
     expect(apiUrl("/instances/public")).toBe(`${PRIMARY_API_BASE_URL}/instances/public`);
-    expect(new URL(apiUrl("/instances/public")).host).toBe("api.reality.catlabdesign.space");
+    expect(new URL(apiUrl("/instances/public")).host).toBe("api.reality.notpumpkins.dev");
   });
 
   it("adds non-empty query params and skips empty ones", () => {
@@ -16,7 +16,7 @@ describe("apiUrl", () => {
 
   it("follows a switch to the backup domain", () => {
     setApiBase(BACKUP_API_BASE_URL);
-    expect(new URL(apiUrl("/x")).host).toBe("api.reality.notpumpkins.dev");
+    expect(new URL(apiUrl("/x")).host).toBe("api.reality.catlabdesign.space");
   });
 
   it("ignores bases that are not one of the two Reality domains", () => {

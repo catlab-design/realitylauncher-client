@@ -1,9 +1,9 @@
 // Every Reality service runs on two domains with the same subdomains:
-// catlabdesign.space (primary) and notpumpkins.dev (backup). The Rust side
+// notpumpkins.dev (primary) and catlabdesign.space (backup). The Rust side
 // probes the primary at startup and every few minutes; when it is down it
 // switches to the backup and emits `api-base-changed`.
-export const PRIMARY_API_BASE_URL = "https://api.reality.catlabdesign.space";
-export const BACKUP_API_BASE_URL = "https://api.reality.notpumpkins.dev";
+export const PRIMARY_API_BASE_URL = "https://api.reality.notpumpkins.dev";
+export const BACKUP_API_BASE_URL = "https://api.reality.catlabdesign.space";
 
 /** @deprecated The base can change at runtime; use getApiBase() or apiUrl(). */
 export const API_BASE_URL = PRIMARY_API_BASE_URL;

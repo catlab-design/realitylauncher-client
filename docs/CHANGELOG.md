@@ -1,3 +1,8 @@
+## [Unreleased] — 2026-12-16
+
+### Changed
+- Reality API calls now use `api.reality.notpumpkins.dev` first; `api.reality.catlabdesign.space` remains the automatic backup when the primary `/health` check fails.
+
 ## [5.4.8] — 2026-12-16
 
 ### Fixed

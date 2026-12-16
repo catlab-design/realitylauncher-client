@@ -1,8 +1,8 @@
 //! Which domain the launcher talks to.
 //!
 //! Every Reality service is served under two domains with the same subdomain
-//! layout: `catlabdesign.space` (primary) and `notpumpkins.dev` (backup), e.g.
-//! `api.reality.catlabdesign.space` and `api.reality.notpumpkins.dev`.
+//! layout: `notpumpkins.dev` (primary) and `catlabdesign.space` (backup), e.g.
+//! `api.reality.notpumpkins.dev` and `api.reality.catlabdesign.space`.
 //!
 //! At startup (and every few minutes after) the launcher probes the primary
 //! API's `/health`. If the primary does not answer with the expected JSON —
@@ -14,8 +14,8 @@ use once_cell::sync::Lazy;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-pub const PRIMARY_DOMAIN: &str = "catlabdesign.space";
-pub const BACKUP_DOMAIN: &str = "notpumpkins.dev";
+pub const PRIMARY_DOMAIN: &str = "notpumpkins.dev";
+pub const BACKUP_DOMAIN: &str = "catlabdesign.space";
 
 /// How long one `/health` probe may take before the domain counts as down.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(6);
@@ -35,8 +35,9 @@ pub fn active_domain() -> &'static str {
 }
 
 /// `https://api.reality.<domain>` for a given domain.
+/// Temporally Fix as Force Load notpumpkins for now
 pub fn api_url_for(domain: &str) -> String {
-    format!("https://api.reality.{domain}")
+    format!("https://api.reality.notpumpkins.dev")
 }
 
 /// Base URL of the Reality API on the currently active domain.
@@ -65,7 +66,7 @@ pub fn api_urls() -> Vec<String> {
     vec![api_url_for(active), api_url_for(other)]
 }
 
-/// Moves a URL on a `*.catlabdesign.space` host to the same subdomain on the
+/// Moves a URL on a `*.notpumpkins.dev` host to the same subdomain on the
 /// backup domain while the backup is active. Other URLs are returned unchanged.
 pub fn rewrite_url(url: &str) -> String {
     if !USE_BACKUP.load(Ordering::SeqCst) {
@@ -172,16 +173,16 @@ mod tests {
     #[test]
     fn swap_domain_moves_subdomains() {
         assert_eq!(
-            swap_domain("https://cdn.reality.catlabdesign.space/client/a.exe?x=1", PRIMARY_DOMAIN, BACKUP_DOMAIN),
-            "https://cdn.reality.notpumpkins.dev/client/a.exe?x=1"
+            swap_domain("https://cdn.reality.notpumpkins.dev/client/a.exe?x=1", PRIMARY_DOMAIN, BACKUP_DOMAIN),
+            "https://cdn.reality.catlabdesign.space/client/a.exe?x=1"
         );
         assert_eq!(
-            swap_domain("https://CatLabDesign.Space", PRIMARY_DOMAIN, BACKUP_DOMAIN),
-            "https://notpumpkins.dev"
+            swap_domain("https://NotPumpkins.Dev", PRIMARY_DOMAIN, BACKUP_DOMAIN),
+            "https://catlabdesign.space"
         );
         assert_eq!(
-            swap_domain("https://cluster-0.catlabdesign.space:8443/files", PRIMARY_DOMAIN, BACKUP_DOMAIN),
-            "https://cluster-0.notpumpkins.dev:8443/files"
+            swap_domain("https://cluster-0.notpumpkins.dev:8443/files", PRIMARY_DOMAIN, BACKUP_DOMAIN),
+            "https://cluster-0.catlabdesign.space:8443/files"
         );
     }
 
@@ -189,9 +190,10 @@ mod tests {
     fn swap_domain_leaves_other_hosts() {
         for url in [
             "https://api.modrinth.com/v2/x",
-            "https://evilcatlabdesign.space/x",
-            "https://catlabdesign.space.evil.com/x",
-            "https://a.catlabdesign.space@evil.com/x",
+            "https://evilnotpumpkins.dev/x",
+            "https://notpumpkins.dev.evil.com/x",
+            "https://a.notpumpkins.dev@evil.com/x",
+            "https://api.reality.catlabdesign.space/x",
             "not a url",
         ] {
             assert_eq!(swap_domain(url, PRIMARY_DOMAIN, BACKUP_DOMAIN), url);

@@ -618,7 +618,7 @@ mod tests {
         let identity = PresenceIdentity::new(&["11111111-2222-3333-4444-555555555555".into()], "Steve_1");
         let props = session_properties(&[scheme()], &identity, true, Some("tok_-123"));
         assert!(props.contains("badge=\\uE2A0 \n"));
-        assert!(props.contains("api.url=https\\://api.reality.catlabdesign.space\n"));
+        assert!(props.contains("api.url=https\\://api.reality.notpumpkins.dev\n"));
         assert!(props.contains("lookup.token=tok_-123\n"));
         assert!(props.contains("scheme.count=1\n"));
         assert!(props.contains("self.uuids=11111111-2222-3333-4444-555555555555\n"));

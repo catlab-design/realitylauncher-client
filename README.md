@@ -165,7 +165,7 @@ Config lives at:
 
 Notable settings: `minecraft_dir` (game data folder, migratable in-app with progress/cancel), `ramMB` (auto-detected max), `java_path`, `theme`, `language`, `closeOnLaunch`, `discordRpcEnabled`, `autoUpdateEnabled`.
 
-The client talks to the Reality backend API (`api.reality.catlabdesign.space`) for auth, cloud sync, servers, news, and updates.
+The client talks to the Reality backend API (`api.reality.notpumpkins.dev`, with `api.reality.catlabdesign.space` as automatic backup) for auth, cloud sync, servers, news, and updates.
 
 ## 🛠 Development
 
