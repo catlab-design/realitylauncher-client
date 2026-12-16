@@ -41,7 +41,7 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   R2_BUCKET: realitystorage
-  CDN_URL: https://cdn.reality.catlabdesign.space
+  CDN_URL: https://cdn.reality.notpumpkins.dev
   # Must match UPDATE_PUBLIC_KEY in src-tauri/src/update.rs.
   UPDATE_PUBLIC_KEY: RWR0izgZgSF+UT4+SE/KtkbCVfqCAQOuGi2E3F4JXh48dkRkkIuLBakP
 
