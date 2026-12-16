@@ -1,6 +1,6 @@
 [package]
 name = "ml-tauri-poc"
-version = "5.4.10"
+version = "5.4.11"
 description = "ML-Launcher POC with Tauri + Rust"
 edition = "2021"
 
