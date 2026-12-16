@@ -137,6 +137,10 @@ fn load_instances_from_disk() -> Vec<GameInstance> {
         };
         instance.game_directory = entry.path().to_string_lossy().to_string();
         instance.id = entry.file_name().to_string_lossy().to_string();
+        // Icon/banner URLs were saved at install time; move ones on a
+        // lapsed domain to the working one (catlabdesign.space -> notpumpkins.dev).
+        instance.icon = instance.icon.map(|u| crate::domains::rewrite_url(&u));
+        instance.banner = instance.banner.map(|u| crate::domains::rewrite_url(&u));
 
         let icon_path = entry.path().join("icon.png");
         if icon_path.exists() && instance.icon.as_ref().map_or(true, |i| i.is_empty()) {
