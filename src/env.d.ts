@@ -480,7 +480,7 @@ declare global {
       }>;
       /** Entries of the instance's in-game multiplayer list (servers.dat), in order. */
       instanceSavedServers: (instanceId: string) => Promise<Array<{ name: string; ip: string; icon: string | null }>>;
-      catskincGetConfig: (gameDirectory?: string) => Promise<{ ok: boolean; configured: boolean; ip: string }>;
+      catskincGetConfig: (gameDirectory?: string) => Promise<{ ok: boolean; configured: boolean; ip: string; defaultIp?: string }>;
       catskincGetSelectedSkin: (gameDirectory?: string) => Promise<{
         ok: boolean;
         url?: string;

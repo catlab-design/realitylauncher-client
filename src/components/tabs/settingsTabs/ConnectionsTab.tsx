@@ -42,7 +42,9 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
     }, [config.discordRPCEnabled]);
     const { t } = useTranslation(config.language);
 
-    const [catskinIp, setCatskinIp] = useState("storage-skin.notpumpkins.dev");
+    const [catskinIp, setCatskinIp] = useState("");
+    // Published default (CatSkinC-Data servers.json `globalIp`), from the backend.
+    const [defaultCatskinIp, setDefaultCatskinIp] = useState("");
     const [showIp, setShowIp] = useState(false);
 
     useEffect(() => {
@@ -51,12 +53,16 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
                 if (cfg && cfg.ip) {
                     setCatskinIp(cfg.ip);
                 }
+                if (cfg?.defaultIp) {
+                    setDefaultCatskinIp(cfg.defaultIp);
+                }
             });
         }
     }, [windowApi]);
 
     const handleSaveIp = useCallback(async (val: string) => {
-        const targetIp = val.trim() || "storage-skin.notpumpkins.dev";
+        const targetIp = val.trim() || defaultCatskinIp;
+        if (!targetIp) return;
         setCatskinIp(targetIp);
         if (windowApi?.catskincSaveConfig) {
             try {
@@ -70,7 +76,7 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
                 toast.error(err?.message || t("wardrobe_apply_failed"));
             }
         }
-    }, [windowApi, t]);
+    }, [windowApi, t, defaultCatskinIp]);
 
     return (
         <SettingsPage title={t('tab_connections')} colors={colors}>
@@ -188,7 +194,7 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
                                             e.currentTarget.blur();
                                         }
                                     }}
-                                    placeholder="storage-skin.notpumpkins.dev"
+                                    placeholder={defaultCatskinIp}
                                     className={`${fieldClass} w-full pr-12`}
                                     style={fieldStyle(colors)}
                                 />
@@ -217,8 +223,8 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setCatskinIp("storage-skin.notpumpkins.dev");
-                                    handleSaveIp("storage-skin.notpumpkins.dev");
+                                    setCatskinIp(defaultCatskinIp);
+                                    handleSaveIp(defaultCatskinIp);
                                 }}
                                 className={`${buttonClass} h-11 w-11 px-0 justify-center cursor-pointer`}
                                 style={buttonStyle(colors)}

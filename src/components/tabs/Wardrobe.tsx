@@ -187,7 +187,7 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
 
     const mode = useUiStore((state) => state.wardrobeMode);
     const setMode = useUiStore((state) => state.setWardrobeMode);
-    const [catskincConfig, setCatskincConfig] = useState<{ ok: boolean; configured: boolean; ip: string } | null>(null);
+    const [catskincConfig, setCatskincConfig] = useState<{ ok: boolean; configured: boolean; ip: string; defaultIp?: string } | null>(null);
     const [catskincSkinUrl, setCatskincSkinUrl] = useState<string | null>(null);
     const [catskincMouthUrl, setCatskincMouthUrl] = useState<string | null>(null);
     const [catskincSlim, setCatskincSlim] = useState<boolean>(false);
@@ -244,7 +244,8 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
 
     const handleSaveIp = useCallback(async () => {
         if (!window.api?.catskincSaveConfig) return;
-        const targetIp = serverIpInput.trim() || "storage-skin.notpumpkins.dev";
+        const targetIp = serverIpInput.trim() || catskincConfig?.defaultIp || "";
+        if (!targetIp) return;
         try {
             const res = await window.api.catskincSaveConfig({
                 ip: targetIp,
@@ -263,7 +264,7 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
         } catch (err: any) {
             toast.error(err?.message || t("wardrobe_apply_failed"));
         }
-    }, [serverIpInput, syncCatskincSkin, t, selectedInstance?.gameDirectory]);
+    }, [serverIpInput, catskincConfig?.defaultIp, syncCatskincSkin, t, selectedInstance?.gameDirectory]);
 
     const handleIpKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === "Enter") {
@@ -276,7 +277,7 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
         if (window.api?.catskincGetConfig) {
             window.api.catskincGetConfig(selectedInstance?.gameDirectory).then(cfg => {
                 setCatskincConfig(cfg);
-                setServerIpInput(cfg?.ip || "storage-skin.notpumpkins.dev");
+                setServerIpInput(cfg?.ip || cfg?.defaultIp || "");
             });
         }
     }, [selectedInstance?.gameDirectory]);

@@ -17,7 +17,7 @@ const CATSKINC_DEFAULT_URL: &str = "https://storage-skin.notpumpkins.dev";
 /// Published default server list; `globalIp` overrides the built-in host when the
 /// player has not set their own `catskinCloudIp`.
 const CATSKINC_SERVERS_URL: &str =
-    "https://raw.githubusercontent.com/catlab-design/CatSkinC-Data/main/servers.json";
+    "https://github.com/catlab-design/CatSkinC-Data/raw/refs/heads/main/servers.json";
 const CATSKINC_SERVERS_TTL: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 static CATSKINC_REMOTE_HOST: std::sync::Mutex<Option<(String, std::time::Instant)>> =
@@ -226,7 +226,14 @@ fn is_retired_catskinc_host(raw: &str) -> bool {
 
 /// Rewrites a retired `catskinCloudIp` in the instance's catskinc.json to the current default,
 /// so both the launcher and the in-game mod stop calling the dead host.
-pub(crate) fn migrate_retired_catskinc_ip(game_directory: Option<String>) {
+/// Before a launch: fetch the published default, then move a dead saved host to it, because
+/// the in-game CatSkinC mod reads catskinc.json itself.
+pub(crate) async fn prepare_catskinc_for_launch(game_directory: String) {
+    refresh_default_catskinc_host().await;
+    migrate_retired_catskinc_ip(Some(game_directory));
+}
+
+fn migrate_retired_catskinc_ip(game_directory: Option<String>) {
     let path = catskinc_config_path(game_directory);
     let Some(mut config) = fs::read_to_string(&path)
         .ok()
@@ -929,16 +936,16 @@ pub async fn catskinc_get_config(
                 if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&content) {
                     let ip = non_blank(parsed.get("catskinCloudIp").and_then(|v| v.as_str()))
                         .unwrap_or_else(default_catskinc_host);
-                    return Ok(json!({ "ok": true, "configured": true, "ip": ip }));
+                    return Ok(json!({ "ok": true, "configured": true, "ip": ip, "defaultIp": default_catskinc_host() }));
                 }
-                Ok(json!({ "ok": true, "configured": false, "ip": default_catskinc_host() }))
+                Ok(json!({ "ok": true, "configured": false, "ip": default_catskinc_host(), "defaultIp": default_catskinc_host() }))
             }
             Err(_) => {
-                Ok(json!({ "ok": false, "configured": false, "ip": default_catskinc_host() }))
+                Ok(json!({ "ok": false, "configured": false, "ip": default_catskinc_host(), "defaultIp": default_catskinc_host() }))
             }
         }
     } else {
-        Ok(json!({ "ok": true, "configured": false, "ip": default_catskinc_host() }))
+        Ok(json!({ "ok": true, "configured": false, "ip": default_catskinc_host(), "defaultIp": default_catskinc_host() }))
     }
 }
 
