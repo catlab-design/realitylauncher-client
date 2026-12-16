@@ -421,6 +421,7 @@ export const enTranslations = {
     update_auto_restart_in: "Update v{version} is ready · restarting in {seconds}s",
     update_restart_now: "Restart now",
     update_later: "Later",
+    update_download_failed: "Couldn't download update v{version}. Retrying in a few minutes.",
     disable_hotswap: "Disable hotswap on this PC",
     disable_hotswap_desc: "Never offer to apply pack updates while the game is running. Updates apply on the next launch.",
     hotswap_prompt: "Pack updated – apply now?",

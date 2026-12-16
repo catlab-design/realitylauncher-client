@@ -5,7 +5,7 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 
 
 

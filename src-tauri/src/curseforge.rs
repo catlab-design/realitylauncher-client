@@ -1,5 +1,5 @@
 use crate::http_client::RealityApi;
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 
 #[tauri::command]
 pub async fn curseforge_search(

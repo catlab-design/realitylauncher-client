@@ -12,6 +12,7 @@ mod content;
 mod pack_v2;
 mod curseforge;
 mod discord;
+mod domains;
 mod download;
 mod fs_utils;
 mod game_window;
@@ -172,6 +173,7 @@ fn main() {
             modpack::instances_list_files,
             
             update::check_latest_version,
+            domains::get_api_base,
             update::download_update,
             update::install_update,
             update::set_install_update_on_exit,
@@ -231,7 +233,8 @@ fn main() {
             wardrobe::minecraft_upload_skin,
             wardrobe::auth_update_avatar_source,
         ])
-        .setup(|_app| {
+        .setup(|app| {
+            domains::start(app.handle().clone());
             telemetry::track_app_open();
             Ok(())
         })

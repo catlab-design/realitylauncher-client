@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use crate::mappings::TabScheme;
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 const BADGE_GLYPH: char = '\u{E2A0}';
 /// Space glyphs (font provider type "space", Minecraft 1.19.3+) used to draw
 /// the badge left of the player head: back up over the moved head, draw the
@@ -252,7 +252,7 @@ fn session_properties(
     lookup_token: Option<&str>,
 ) -> String {
     let mut entries: Vec<(String, String)> = vec![
-        ("api.url".into(), API_URL.into()),
+        ("api.url".into(), API_URL.to_string()),
         ("badge".into(), format!("{BADGE_GLYPH} ")),
         ("self.uuids".into(), identity.uuids.join(",")),
         ("scheme.count".into(), schemes.len().to_string()),

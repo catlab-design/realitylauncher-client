@@ -42,6 +42,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   R2_BUCKET: realitystorage
   CDN_URL: https://cdn.reality.catlabdesign.space
+  # Must match UPDATE_PUBLIC_KEY in src-tauri/src/update.rs.
+  UPDATE_PUBLIC_KEY: RWR0izgZgSF+UT4+SE/KtkbCVfqCAQOuGi2E3F4JXh48dkRkkIuLBakP
 
 jobs:
   setup:
@@ -273,6 +275,42 @@ jobs:
           echo "=== Downloaded artifacts ==="
           ls -R artifacts
 
+      - name: Normalize artifact file names
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub turns spaces in asset names into dots. Do the same up front so
+          # the GitHub asset, the R2 object and latest.json share one file name.
+          find artifacts -type f -name '* *' -print0 | while IFS= read -r -d '' f; do
+            mv "$f" "$(dirname "$f")/$(basename "$f" | tr ' ' '.')"
+          done
+          ls -R artifacts
+
+      # The launcher downloads <installer>.minisig next to every update and
+      # refuses an installer whose signature does not verify against
+      # UPDATE_PUBLIC_KEY. Without this step every auto-update fails.
+      - name: Sign installers (minisign)
+        shell: bash
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MINISIGN_SECRET_KEY:-}" ]; then
+            echo "::error::MINISIGN_SECRET_KEY is not set. Launchers refuse unsigned updates, so the release is not published." >&2
+            exit 1
+          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq minisign
+          KEY="$RUNNER_TEMP/reality.key"
+          (umask 077; printf '%s\n' "$MINISIGN_SECRET_KEY" > "$KEY")
+          find artifacts -type f ! -name '*.minisig' -print0 | while IFS= read -r -d '' f; do
+            printf '%s\n' "${MINISIGN_PASSWORD:-}" | minisign -S -s "$KEY" -m "$f" -x "$f.minisig"
+            minisign -V -q -P "$UPDATE_PUBLIC_KEY" -m "$f" -x "$f.minisig"
+            echo "✓ Signed $(basename "$f")"
+          done
+          rm -f "$KEY"
+
       - name: Check R2 credentials
         id: r2
         shell: bash
@@ -356,73 +394,67 @@ jobs:
             fi
           done
 
+      # latest.json (GitHub release asset) points at the GitHub release; the launcher
+      # reads it from releases/latest/download/latest.json. latest-cdn.json goes to
+      # R2 as client/latest.json for launchers up to 5.4.7, which only read
+      # /launcher/latest from the API and only accept the CDN host.
       - name: Create latest.json
-        if: steps.r2.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           INPUT_CHANGELOG: ${{ github.event.inputs.changelog }}
           DISPATCH_CHANGELOG: ${{ github.event.client_payload.changelog }}
+          R2_ENABLED: ${{ steps.r2.outputs.enabled }}
+          GITHUB_DOWNLOAD_BASE: https://github.com/${{ github.repository }}/releases/download
         run: |
-          set -e
+          set -euo pipefail
           VERSION=${{ steps.version.outputs.version }}
           CHANGELOG="${INPUT_CHANGELOG:-${DISPATCH_CHANGELOG:-}}"
-          
-          WIN_PATH=$(find artifacts/reality-launcher-windows -name "*.exe" | head -n 1 || true)
-          # fallback to msi if no exe
-          if [ -z "$WIN_PATH" ]; then
-            WIN_PATH=$(find artifacts/reality-launcher-windows -name "*.msi" | head -n 1 || true)
-          fi
-          
-          MAC_PATH=$(find artifacts/reality-launcher-macos -name "*.dmg" | head -n 1 || true)
-          
-          LINUX_PATH=$(find artifacts/reality-launcher-linux -name "*.AppImage" | head -n 1 || true)
-          # fallback to deb if no AppImage
-          if [ -z "$LINUX_PATH" ]; then
-            LINUX_PATH=$(find artifacts/reality-launcher-linux -name "*.deb" | head -n 1 || true)
-          fi
-          
-          WIN_URL=""
-          if [ -n "$WIN_PATH" ]; then
-            WIN_FILE=$(basename "$WIN_PATH")
-            WIN_URL="$CDN_URL/client/$VERSION/$(echo "$WIN_FILE" | sed 's/ /%20/g')"
-          fi
-          
-          MAC_URL=""
-          if [ -n "$MAC_PATH" ]; then
-            MAC_FILE=$(basename "$MAC_PATH")
-            MAC_URL="$CDN_URL/client/$VERSION/$(echo "$MAC_FILE" | sed 's/ /%20/g')"
-          fi
-          
-          LINUX_URL=""
-          if [ -n "$LINUX_PATH" ]; then
-            LINUX_FILE=$(basename "$LINUX_PATH")
-            LINUX_URL="$CDN_URL/client/$VERSION/$(echo "$LINUX_FILE" | sed 's/ /%20/g')"
+          if [ -z "$CHANGELOG" ]; then
+            # Fall back to this version's section of docs/CHANGELOG.md.
+            CHANGELOG=$(awk -v v="$VERSION" '
+              /^## \[/ { if (found) exit; if (index($0, "[" v "]")) found = 1 }
+              found { print }' docs/CHANGELOG.md)
           fi
 
-          jq -n \
-            --arg version "$VERSION" \
-            --arg releaseDate "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg changelog "$CHANGELOG" \
-            --arg windows "$WIN_URL" \
-            --arg mac "$MAC_URL" \
-            --arg linux "$LINUX_URL" \
-            '{
-              version: $version,
-              releaseDate: $releaseDate,
-              changelog: $changelog,
-              downloads: (
-                (if $windows == "" then {} else { windows: $windows } end) +
-                (if $linux == "" then {} else { linux: $linux } end) +
-                (if $mac == "" then {} else { mac: $mac } end)
-              )
-            }' > latest.json
-          
-          echo "=== latest.json ==="
-          cat latest.json
-          
-          wrangler r2 object put --remote "$R2_BUCKET/client/latest.json" --file="latest.json" --content-type="application/json"
-          echo "✓ Uploaded latest.json"
+          pick() { find "artifacts/$1" -name "$2" ! -name '*.minisig' 2>/dev/null | head -n 1 || true; }
+          WIN_PATH=$(pick reality-launcher-windows '*.exe')
+          [ -n "$WIN_PATH" ] || WIN_PATH=$(pick reality-launcher-windows '*.msi')
+          MAC_PATH=$(pick reality-launcher-macos '*.dmg')
+          LINUX_PATH=$(pick reality-launcher-linux '*.AppImage')
+          [ -n "$LINUX_PATH" ] || LINUX_PATH=$(pick reality-launcher-linux '*.deb')
+
+          url_for() { [ -n "$2" ] && echo "$1/$(basename "$2")" || echo ""; }
+
+          write_json() {
+            jq -n \
+              --arg version "$VERSION" \
+              --arg releaseDate "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+              --arg changelog "$CHANGELOG" \
+              --arg windows "$(url_for "$1" "$WIN_PATH")" \
+              --arg mac "$(url_for "$1" "$MAC_PATH")" \
+              --arg linux "$(url_for "$1" "$LINUX_PATH")" \
+              '{
+                version: $version,
+                releaseDate: $releaseDate,
+                changelog: $changelog,
+                downloads: (
+                  (if $windows == "" then {} else { windows: $windows } end) +
+                  (if $linux == "" then {} else { linux: $linux } end) +
+                  (if $mac == "" then {} else { mac: $mac } end)
+                )
+              }'
+          }
+
+          write_json "$GITHUB_DOWNLOAD_BASE/v$VERSION" > latest.json
+          write_json "$CDN_URL/client/$VERSION" > latest-cdn.json
+          echo "=== latest.json (GitHub) ==="; cat latest.json
+          echo "=== latest-cdn.json (R2) ==="; cat latest-cdn.json
+
+          if [ "$R2_ENABLED" = "true" ]; then
+            wrangler r2 object put --remote "$R2_BUCKET/client/latest.json" --file="latest-cdn.json" --content-type="application/json"
+            echo "✓ Uploaded latest.json to R2"
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

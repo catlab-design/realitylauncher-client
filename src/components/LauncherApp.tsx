@@ -24,7 +24,6 @@ import { useShallow } from "zustand/react/shallow";
 import { useStableCallback } from "../hooks/useStableCallback";
 import type { MicrosoftLoginStage } from "./auth/MicrosoftVerificationModal";
 import { isPageHidden } from "../lib/pageVisibility";
-import { apiUrl } from "../lib/apiBase";
 import { effectiveVisuals } from "../lib/performanceMode";
 import {
   FIRST_RUN_LOGIN_PROMPT_KEY,
@@ -36,11 +35,16 @@ import {
 /** Seconds before an auto-downloaded update restarts the launcher into the new version. */
 const AUTO_INSTALL_COUNTDOWN_S = 15;
 const UPDATE_RECHECK_MS = 30 * 60 * 1000;
+/** First auto-update check after start-up, once listeners and config are in place. */
+const UPDATE_FIRST_CHECK_MS = 5 * 1000;
+/** Retry delay after a failed check or download. */
+const UPDATE_RETRY_MS = 5 * 60 * 1000;
 
 function LauncherAppContent() {
   const rootRef = useRef<HTMLDivElement>(null);
   const autoUpdateVersionRef = useRef<string | null>(null);
   const autoInstallVersionRef = useRef<string | null>(null);
+  const autoUpdateBusyRef = useRef(false);
 
   const config = useConfigStore(useShallow((s) => s));
   const visuals = useMemo(() => effectiveVisuals(config), [config]);
@@ -267,19 +271,10 @@ function LauncherAppContent() {
 
     if (windowApi?.onUpdateAvailable) {
       cleanups.push(windowApi.onUpdateAvailable((data: { version: string }) => {
+        // With auto-update on, runAutoUpdate() acts on the check result itself;
+        // this event can fire before the listener exists (splash screen check).
         if (config.autoUpdateEnabled) {
-          // check_latest_version can be triggered repeatedly (app launch, opening
-          // Settings > Update, manual "check for updates") and re-emits this event
-          // each time an update is still pending \u2014 only kick off a download once
-          // per version so re-checks don't restart it.
-          if (autoUpdateVersionRef.current === data.version) return;
-          autoUpdateVersionRef.current = data.version;
-          toast(t('downloading_update'), {
-            icon: "\u2b07\ufe0f",
-            duration: 4000,
-            id: "global-update-downloading",
-          });
-          void windowApi?.downloadUpdate?.();
+          return;
         } else {
           toast(t('update_available_toast').replace('{version}', data.version), {
             icon: "\u2b06\ufe0f",
@@ -359,14 +354,65 @@ function LauncherAppContent() {
     }, 1000);
   };
 
-  // Re-check periodically so a launcher left open still picks up new releases.
+  // Auto-update: check, download, then restart into the new version. Driven by the
+  // command results rather than events, so a missed event or a failed download
+  // is retried instead of leaving the version marked as handled. Returns true when
+  // the next attempt should come sooner (something failed).
+  const runAutoUpdate = useStableCallback(async (): Promise<boolean> => {
+    const windowApi = (window as any).api;
+    if (!useConfigStore.getState().autoUpdateEnabled || autoUpdateBusyRef.current) return false;
+    autoUpdateBusyRef.current = true;
+    try {
+      const check = await windowApi?.checkLatestVersion?.().catch(() => null);
+      if (!check?.ok) return true;
+      if (!check.updateAvailable || !check.latest) return false;
+      const version: string = check.latest;
+      if (autoUpdateVersionRef.current === version) return false;
+
+      toast(t('downloading_update'), {
+        icon: "\u2b07\ufe0f",
+        duration: 4000,
+        id: "global-update-downloading",
+      });
+      const result = await windowApi?.downloadUpdate?.().catch((e: unknown) => ({ ok: false, error: String(e) }));
+      if (!result?.ok) {
+        console.error("[Update] Auto-update download failed:", result?.error);
+        toast.error(t('update_download_failed').replace('{version}', version), {
+          duration: 8000,
+          id: "global-update-downloading",
+        });
+        return true;
+      }
+      // Settings > Update already started this download; its update-downloaded
+      // event takes it from here.
+      if (result.alreadyInProgress) return false;
+      autoUpdateVersionRef.current = version;
+      if (autoInstallVersionRef.current !== version) {
+        autoInstallVersionRef.current = version;
+        void startAutoInstall(version);
+      }
+      return false;
+    } finally {
+      autoUpdateBusyRef.current = false;
+    }
+  });
+
   useEffect(() => {
     if (!config.autoUpdateEnabled) return;
-    const id = setInterval(() => {
-      void (window as any).api?.checkLatestVersion?.().catch(() => {});
-    }, UPDATE_RECHECK_MS);
-    return () => clearInterval(id);
-  }, [config.autoUpdateEnabled]);
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const schedule = (ms: number) => {
+      timer = setTimeout(async () => {
+        const retrySooner = await runAutoUpdate();
+        if (!stopped) schedule(retrySooner ? UPDATE_RETRY_MS : UPDATE_RECHECK_MS);
+      }, ms);
+    };
+    schedule(UPDATE_FIRST_CHECK_MS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [config.autoUpdateEnabled, runAutoUpdate]);
 
   const [servers] = useState<Server[]>([]);
   const [news] = useState<NewsItem[]>([]);
@@ -764,13 +810,9 @@ function LauncherAppContent() {
 
       if (notifiedVersion && notifiedVersion !== currentVersion) {
         try {
-          let response = await fetch(apiUrl("/launcher/latest"));
-          if (!response.ok) {
-            const cdnFallback = "https://cdn.reality.catlabdesign.space/client/latest.json";
-            response = await fetch(cdnFallback);
-          }
-          if (response.ok) {
-            const data = await response.json();
+          // Rust reads GitHub Releases, then the API on either domain.
+          const data = await (window as any).api?.checkLatestVersion?.();
+          if (data?.ok) {
             const changelogText = data.changelog || "";
             if (changelogText) {
               setChangelogData({

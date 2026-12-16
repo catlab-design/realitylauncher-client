@@ -4,7 +4,7 @@ use serde::Serialize;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 const TELEMETRY_BATCH_SIZE: usize = 20;
 const TELEMETRY_FLUSH_INTERVAL_MS: u64 = 30_000;
 const TELEMETRY_MAX_QUEUE_SIZE: usize = 500;

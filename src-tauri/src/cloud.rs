@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::Emitter;
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 const MANIFEST_CACHE_TTL_MS: u64 = 300_000;
 
 

@@ -8,6 +8,7 @@ pub mod content;
 pub mod pack_v2;
 pub mod curseforge;
 pub mod discord;
+pub mod domains;
 pub mod download;
 pub mod fs_utils;
 pub mod game_window;

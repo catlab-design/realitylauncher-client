@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { isPageHidden } from "../../lib/pageVisibility";
+import { apiUrl } from "../../lib/apiBase";
 import { motion, AnimatePresence } from "framer-motion";
 import appBanner from "../../assets/banner.png";
 import { useMotionPreset } from "../../lib/motion";
@@ -317,7 +318,7 @@ export function Home({ session, servers, setSelectedServer, setSelectedInstance,
             if (!force && Date.now() - cached.timestamp < NEWSLETTER_CACHE_TTL_MS) return;
         }
         try {
-            const res = await fetch("https://api.reality.catlabdesign.space/newsletter/list");
+            const res = await fetch(apiUrl("/newsletter/list"));
             if (res.ok) {
                 const list = (await res.json()).newsletters || [];
                 preloadNewsImages(list);

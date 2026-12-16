@@ -5,7 +5,7 @@
 | Property | Value |
 |---|---|
 | **Name** | Reality Launcher (package: `ml-tauri-poc`) |
-| **Version** | 5.4.7 |
+| **Version** | 5.4.8 |
 | **License** | GPL-3.0-only |
 | **Description** | ML-Launcher POC with Tauri + Rust — Minecraft launcher |
 | **Copyright** | 2026 CatLab Design <hi@catlabdesign.space> |
@@ -157,6 +157,7 @@ src-tauri/
     ├── hotswap_watch.rs              # Hotswap in-game: 60 s manifest poll with `If-None-Match` (backoff x2 to 600 s, injectable `Backend`), stages + writes `offer.json`, emits `hotswap-offer`/`hotswap-result`, crash lock (`crash-lock.json`), session dirs
     ├── hotswap_telemetry.rs          # Hotswap telemetry payload builders (loader, mcVersion, launcherVersion, counts; no paths)
     ├── hotswap_staging.rs            # Hotswap staging: `stage` downloads changed pack files to `.reality/staging/<v>/` (plan.json last), `apply_staged` verifies sha256 + moves them at next launch before `pack_v2::sync`; reuses cloud.rs removal rules (never player/locked mods)
+    ├── domains.rs                    # Primary/backup domain (catlabdesign.space / notpumpkins.dev): `/health` probe at start-up + every 5 min, `API_URL` (Display, follows the switch), `api_urls()`, `rewrite_url()`, `get_api_base` command, `api-base-changed` event
     ├── http_client.rs                # Global shared reqwest::Client (pooled, HTTP/2, gzip, brotli); `reality_api()` / `.reality_api()` adds `X-Launcher-Version` to Reality API requests only
     ├── download.rs                   # (315 lines) Shared concurrent download engine
     ├── launch_log.rs                 # Per-launch launcher log (<instance>/logs/launcher.log) + redact() used by every log read
@@ -295,7 +296,8 @@ ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep
 | **curseforge** | `curseforge_search`, `get_project`, `get_files`, `get_description`, `clear_cache` |
 | **keybinds** | `keybind_backups_list`, `keybind_backup_create` (returns `null` when unchanged / no keys), `keybind_backup_restore` (rejects `"game-running"`), `keybind_backup_delete` |
 | **modpack** | `install`, `install_from_modrinth`, `install_from_curseforge`, `cancel_install`, `pre_install`, `list_files` |
-| **update** | `check_latest_version`, `download_update`, `install_update` |
+| **update** | `check_latest_version`, `download_update` (emits `update-error` on failure), `install_update` |
+| **domains** | `get_api_base` (event `api-base-changed`) |
 | **fs_utils** | `open_folder`, `open_url` (http(s) only via `validate_external_url`; Windows uses ShellExecuteExW, never `cmd`), `browse_directory`, `browse_icon`, `browse_modpack`, `launcher_clear_cache`, `check_dir_empty` |
 | **hotswap_watch** | `hotswap_apply(instance_id, version)` (writes `apply.json` into the running game's session dir; rejects `"revoked"` when `offer.json` is revoked, missing or another version, `"no-session"` when no hotswap game runs for that instance), `hotswap_agent_state(instance_id)` (the agent's own `status.json` state: `idle`/`ready`/`applying`/`busy-in-world`, or `null`; independent of the tab-badge game-status file). Events: `hotswap-offer` `{instanceId, version, liveCount, restartCount, revoked?}`, `hotswap-result` (result.json + `instanceId`) |
 | **window** | `window_minimize`, `window_maximize`/`unmaximize`, `window_close`, `is_maximized`, `set_main_mode` |
@@ -379,7 +381,7 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 
 - No `.env` files committed (gitignored); use `.env` or `.env.local` locally
 - Env var prefixes: `VITE_` (Vite) and `TAURI_` (Tauri)
-- Backend API base: `https://api.reality.catlabdesign.space` (hardcoded in Rust)
+- Backend API base: `https://api.reality.catlabdesign.space`, backup `https://api.reality.notpumpkins.dev` (`domains.rs`; see gotcha 30)
 - Vite dev server port: 5173 (strict, no fallback)
 - Build targets: `chrome105` (Windows), `safari13` (others)
 - Minecraft optimization configs in `src-tauri/config/`
@@ -426,6 +428,8 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 
 27. **Windows command-line limit** — CreateProcess caps a command line at 32,767 UTF-16 units (os error 206). `fit_windows_command_line` in `launcher.rs` measures the game command on Windows; over 30,000 it writes the JVM arguments to `<instance>/.reality/jvm-args.txt` (Java argfile quoting, ANSI code page like java.exe's own argv) and passes `@<file>`, or on Java 8 (no argfiles) moves `-cp` into `CLASSPATH`. Game arguments (access token) always stay on the command line
 28. **Mojang auth rate limit** — `login_with_xbox` answers 429 when called too often. `Session.expires_at` tracks the Minecraft token's `expires_in` (~24 h), not the Microsoft access token's (~1 h), so `auth_refresh` before each launch skips the chain while the token is valid. Forced refreshes (cloud 401 retries in `cloud.rs`) reuse a chain that finished within 60 s (`LAST_CHAIN_OK` in `auth.rs`) instead of each calling Mojang
+
+30. **Backup domain and updates** — every service exists on `catlabdesign.space` and `notpumpkins.dev` with the same subdomains. `domains.rs` probes `https://api.reality.catlabdesign.space/health` (must return `{"status":"ok"}`; redirects count as down so a parking page can't pass) at start-up and every 5 min; when it fails and the backup passes, `API_URL` and `rewrite_url()` move to `notpumpkins.dev`. Rust call sites use `crate::domains::API_URL` (a `Display` const, so `format!("{API_URL}/x")` keeps working); the frontend uses `apiUrl()`/`getApiBase()` from `lib/apiBase.ts`, which follow `api-base-changed`. Updates: `fetch_latest_release` reads `https://github.com/catlab-design/realitylauncher-client/releases/latest/download/latest.json` first, then `/launcher/latest` on each API domain. Every installer needs `<installer>.minisig`, signed in `.github/workflows/build.yml` with the `MINISIGN_SECRET_KEY`/`MINISIGN_PASSWORD` secrets (the job fails without them). The release job renames assets with spaces to dots (GitHub's own naming), publishes `latest.json` with GitHub URLs on the release and `latest-cdn.json` as R2 `client/latest.json` for launchers up to 5.4.7 (they only accept the CDN host). Auto-update is driven by `runAutoUpdate` in `LauncherApp.tsx` (5 s after start, then 30 min; 5 min after a failure), not by the `update-available` event
 
 29. **Non-ASCII paths on Windows** — `java.exe` reads argv, argfiles and its own install folder in the ANSI code page, so a Thai path on a non-Thai-locale PC reaches Java as `?`. Every Java spawn goes through `win_path`: the java path (`java_safe_or_same`, also in `get_java_major_version`/`test_java_execution`/the loader installer), and in `launch_game` `java_safe_paths` rewrites the Minecraft/instance/assets/libraries/natives roots in all args to 8.3 short names, starts the game in the short instance dir, and when `%TEMP%` or `%USERNAME%` is unsafe adds `-Djava.io.tmpdir=<natives>/tmp` and `-Dorg.lwjgl.system.SharedLibraryExtractPath=<natives>`. Short names can be off on non-system drives; then the launch log warns. Run this before `fit_windows_command_line` so the argfile is lossless
 

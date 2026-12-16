@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::cloud::{cleanup_unmanaged_mods, compute_sha1, compute_sha256, emit_sync_progress, honor_disabled, safe_join};
 use crate::modpack::CANCELLED_SENTINEL;
 
-const API_URL: &str = "https://api.reality.catlabdesign.space";
+use crate::domains::API_URL;
 pub(crate) const STATE_FILE: &str = ".reality/pack-state.json";
 /// Download the whole layer once this share of its bytes is needed...
 const LAYER_BYTES_SHARE: f64 = 0.6;

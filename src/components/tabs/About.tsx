@@ -4,6 +4,7 @@ import { useTranslation } from "../../hooks/useTranslation";
 import { Icons } from "../ui/Icons";
 import { MCHead } from "../ui/MCHead";
 import { useMotionPreset } from "../../lib/motion";
+import { apiUrl } from "../../lib/apiBase";
 import rLogo from "../../assets/r.png";
 
 import rdcwLogo from "../../assets/rdcw_logo_transparent.webp";
@@ -70,8 +71,7 @@ export function About({ colors, config }: { colors: any; config?: { language?: "
     });
 
     useEffect(() => {
-        const API_URL = (window as any).API_URL || "https://api.reality.catlabdesign.space";
-        fetch(`${API_URL}/partners?t=${Date.now()}`)
+        fetch(apiUrl("/partners", { t: String(Date.now()) }))
             .then(res => res.ok ? res.json() : Promise.reject("Status not OK"))
             .then(data => {
                 if (Array.isArray(data)) {
