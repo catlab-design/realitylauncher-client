@@ -42,7 +42,7 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
     }, [config.discordRPCEnabled]);
     const { t } = useTranslation(config.language);
 
-    const [catskinIp, setCatskinIp] = useState("storage-skin.catlabdesign.space");
+    const [catskinIp, setCatskinIp] = useState("storage-skin.notpumpkins.dev");
     const [showIp, setShowIp] = useState(false);
 
     useEffect(() => {
@@ -56,7 +56,7 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
     }, [windowApi]);
 
     const handleSaveIp = useCallback(async (val: string) => {
-        const targetIp = val.trim() || "storage-skin.catlabdesign.space";
+        const targetIp = val.trim() || "storage-skin.notpumpkins.dev";
         setCatskinIp(targetIp);
         if (windowApi?.catskincSaveConfig) {
             try {
@@ -188,7 +188,7 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
                                             e.currentTarget.blur();
                                         }
                                     }}
-                                    placeholder="storage-skin.catlabdesign.space"
+                                    placeholder="storage-skin.notpumpkins.dev"
                                     className={`${fieldClass} w-full pr-12`}
                                     style={fieldStyle(colors)}
                                 />
@@ -217,8 +217,8 @@ export function ConnectionsTab({ config, updateConfig, colors }: SettingsTabProp
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setCatskinIp("storage-skin.catlabdesign.space");
-                                    handleSaveIp("storage-skin.catlabdesign.space");
+                                    setCatskinIp("storage-skin.notpumpkins.dev");
+                                    handleSaveIp("storage-skin.notpumpkins.dev");
                                 }}
                                 className={`${buttonClass} h-11 w-11 px-0 justify-center cursor-pointer`}
                                 style={buttonStyle(colors)}

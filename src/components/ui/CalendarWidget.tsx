@@ -395,14 +395,14 @@ export function CalendarWidget({
                                 REALITY LAUNCHER
                             </div>
                             <a 
-                                href="https://reality.catlabdesign.space/" 
+                                href="https://reality.notpumpkins.dev/" 
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    window.api?.openExternal("https://reality.catlabdesign.space/");
+                                    window.api?.openExternal("https://reality.notpumpkins.dev/");
                                 }}
                                 className="text-[9px] font-bold text-black/30 leading-relaxed max-w-[140px] break-all hover:text-black/60 transition-colors cursor-pointer"
                             >
-                                https://reality.catlabdesign.space/
+                                https://reality.notpumpkins.dev/
                             </a>
                         </div>
                     </div>

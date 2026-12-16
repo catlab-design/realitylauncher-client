@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const CATSKINC_DEFAULT_HOST: &str = "storage-skin.catlabdesign.space";
-const CATSKINC_DEFAULT_URL: &str = "https://storage-skin.catlabdesign.space";
+const CATSKINC_DEFAULT_HOST: &str = "storage-skin.notpumpkins.dev";
+const CATSKINC_DEFAULT_URL: &str = "https://storage-skin.notpumpkins.dev";
 /// Published default server list; `globalIp` overrides the built-in host when the
 /// player has not set their own `catskinCloudIp`.
 const CATSKINC_SERVERS_URL: &str =
@@ -210,8 +210,9 @@ fn read_catskinc_config(game_directory: Option<String>) -> Option<serde_json::Va
     serde_json::from_str::<serde_json::Value>(&content).ok()
 }
 
-/// Hosts of the old CatSkinC backend (no longer reachable). A saved `catskinCloudIp`
-/// pointing at one of these is treated as unset.
+/// Hosts of the old CatSkinC backend (no longer reachable), and the default host on the
+/// lapsed catlabdesign.space domain. A saved `catskinCloudIp` pointing at one of these is
+/// treated as unset.
 fn is_retired_catskinc_host(raw: &str) -> bool {
     let ip = raw.trim().to_ascii_lowercase();
     let host = ip
@@ -220,12 +221,12 @@ fn is_retired_catskinc_host(raw: &str) -> bool {
         .split(['/', ':'])
         .next()
         .unwrap_or("");
-    host == "catskin.space" || host.ends_with(".catskin.space")
+    host == "catskin.space" || host.ends_with(".catskin.space") || host == "storage-skin.catlabdesign.space"
 }
 
 /// Rewrites a retired `catskinCloudIp` in the instance's catskinc.json to the current default,
 /// so both the launcher and the in-game mod stop calling the dead host.
-fn migrate_retired_catskinc_ip(game_directory: Option<String>) {
+pub(crate) fn migrate_retired_catskinc_ip(game_directory: Option<String>) {
     let path = catskinc_config_path(game_directory);
     let Some(mut config) = fs::read_to_string(&path)
         .ok()
@@ -1525,4 +1526,15 @@ pub async fn auth_update_avatar_source(
             .or(Some(avatar_source)),
     );
     Ok(get_session())
+}
+
+#[cfg(test)]
+mod catskinc_host_tests {
+    #[test]
+    fn lapsed_default_catskinc_host_is_retired() {
+        assert!(super::is_retired_catskinc_host("storage-skin.catlabdesign.space"));
+        assert!(super::is_retired_catskinc_host("https://storage-skin.catlabdesign.space/"));
+        assert!(!super::is_retired_catskinc_host("storage-skin.notpumpkins.dev"));
+        assert!(!super::is_retired_catskinc_host("my-skins.example.com"));
+    }
 }
