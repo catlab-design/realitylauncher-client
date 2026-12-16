@@ -5,7 +5,7 @@ use std::time::Duration;
 pub const LAUNCHER_VERSION_HEADER: &str = "x-launcher-version";
 
 /// Add `X-Launcher-Version` to a request. Only for requests to the Reality API
-/// (`api.reality.catlabdesign.space`); never send it to third-party hosts.
+/// (`api.reality.notpumpkins.dev` and the backup `api.reality.catlabdesign.space`); never send it to third-party hosts.
 pub fn reality_api(rb: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
     rb.header(LAUNCHER_VERSION_HEADER, env!("CARGO_PKG_VERSION"))
 }
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn launcher_headers_include_version() {
         let req = HTTP_CLIENT
-            .get("https://api.reality.catlabdesign.space/x")
+            .get("https://api.reality.notpumpkins.dev/x")
             .reality_api()
             .build()
             .unwrap();

@@ -1,3 +1,8 @@
+## [5.4.12] — 2026-12-16
+
+### Changed
+- The default CatSkinC skin server is now `storage-skin.notpumpkins.dev`. A saved `storage-skin.catlabdesign.space` (lapsed) is moved to it when the Wardrobe opens and before each launch, so the in-game skin mod stops calling the dead host.
+
 ## [5.4.11] — 2026-12-16
 
 ### Fixed

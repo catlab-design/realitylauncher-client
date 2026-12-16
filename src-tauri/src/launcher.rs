@@ -264,6 +264,8 @@ pub async fn instances_launch(
     );
     *STAGE_CLOCK.lock().unwrap() = Some((std::time::Instant::now(), "start".to_string()));
     crate::launch_log::start(Path::new(&instance.game_directory));
+    // The in-game CatSkinC mod reads catskinc.json itself; move a dead saved host first.
+    crate::wardrobe::migrate_retired_catskinc_ip(Some(instance.game_directory.clone()));
     crate::launch_log::info(format!(
         "Play pressed: {} (Minecraft {}, {:?} {}) - Reality Launcher {}",
         instance.name,

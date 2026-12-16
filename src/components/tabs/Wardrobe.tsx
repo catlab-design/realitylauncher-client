@@ -244,7 +244,7 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
 
     const handleSaveIp = useCallback(async () => {
         if (!window.api?.catskincSaveConfig) return;
-        const targetIp = serverIpInput.trim() || "storage-skin.catlabdesign.space";
+        const targetIp = serverIpInput.trim() || "storage-skin.notpumpkins.dev";
         try {
             const res = await window.api.catskincSaveConfig({
                 ip: targetIp,
@@ -276,7 +276,7 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
         if (window.api?.catskincGetConfig) {
             window.api.catskincGetConfig(selectedInstance?.gameDirectory).then(cfg => {
                 setCatskincConfig(cfg);
-                setServerIpInput(cfg?.ip || "storage-skin.catlabdesign.space");
+                setServerIpInput(cfg?.ip || "storage-skin.notpumpkins.dev");
             });
         }
     }, [selectedInstance?.gameDirectory]);
