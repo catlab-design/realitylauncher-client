@@ -1,3 +1,8 @@
+## [5.4.11] — 2026-12-16
+
+### Fixed
+- The Download button under Settings > Update downloads and installs the update inside the launcher (with progress, signature check and "Install and restart") instead of opening the download link in the browser.
+
 ## [5.4.10] — 2026-12-16
 
 ### Fixed

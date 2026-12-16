@@ -12,7 +12,6 @@ export function UpdateTab({ config, updateConfig, colors }: SettingsTabProps) {
     type UpdateStatusType = "idle" | "checking" | "available" | "downloading" | "ready";
     const [updateStatus, setUpdateStatus] = useState<UpdateStatusType>("idle");
     const [updateInfo, setUpdateInfo] = useState<{ version: string; releaseDate: string } | null>(null);
-    const [downloadUrl, setDownloadUrl] = useState<string>("");
     const [downloadProgress, setDownloadProgress] = useState<number>(0);
     const { t } = useTranslation(config.language);
 
@@ -28,7 +27,6 @@ export function UpdateTab({ config, updateConfig, colors }: SettingsTabProps) {
         }
         if (result.updateAvailable && result.latest) {
             setUpdateInfo({ version: result.latest, releaseDate: result.releaseDate || "" });
-            setDownloadUrl(result.downloadUrl || "");
             setUpdateStatus("available");
             return true;
         }
@@ -154,17 +152,18 @@ export function UpdateTab({ config, updateConfig, colors }: SettingsTabProps) {
                         </div>
                         <button
                             onClick={async () => {
-                                try {
-                                    // Prefer the official download URL resolved from ml-api;
-                                    // fall back to electron-updater's in-app download.
-                                    if (downloadUrl) {
-                                        await windowApi?.openExternal?.(downloadUrl);
-                                    } else {
-                                        await windowApi?.downloadUpdate?.();
-                                    }
-                                    toast.success(t('downloading_update'));
-                                } catch (error) {
-                                    toast.error(t('download_failed'));
+                                // Download, verify (minisign) and stage the update in the app;
+                                // "update-progress" / "update-downloaded" move this card on.
+                                setDownloadProgress(0);
+                                setUpdateStatus("downloading");
+                                toast.success(t('downloading_update'));
+                                const result = await windowApi?.downloadUpdate?.()
+                                    .catch((e: unknown) => ({ ok: false, error: String(e) }));
+                                if (!result?.ok) {
+                                    setUpdateStatus("available");
+                                    toast.error(result?.error ? `${t('download_failed')}: ${result.error}` : t('download_failed'));
+                                } else if (result.alreadyDownloaded) {
+                                    setUpdateStatus("ready");
                                 }
                             }}
                             className="w-full h-11 rounded-lg text-[15px] font-semibold transition hover:brightness-110"
