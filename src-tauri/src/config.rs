@@ -518,14 +518,15 @@ pub fn get_system_ram() -> u64 {
     bytes / (1024 * 1024)
 }
 
+/// Most memory the game may be given: 2 GB stays free for the system, and the
+/// limit never drops below 2 GB.
+fn max_ram_for(system_mb: u64) -> u64 {
+    system_mb.saturating_sub(2048).max(2048)
+}
+
 #[tauri::command]
 pub fn get_max_ram() -> u64 {
-    let system_ram_mb = get_system_ram();
-    if system_ram_mb > 2048 {
-        std::cmp::max(system_ram_mb - 2048, 4096)
-    } else {
-        4096
-    }
+    max_ram_for(get_system_ram())
 }
 
 #[cfg(test)]
@@ -620,5 +621,13 @@ mod tests {
     #[test]
     fn test_get_max_concurrent_downloads_default() {
         assert_eq!(get_max_concurrent_downloads(), 8);
+    }
+
+    #[test]
+    fn max_ram_leaves_room_for_the_system() {
+        assert_eq!(max_ram_for(2000), 2048);
+        assert_eq!(max_ram_for(3900), 2048);
+        assert_eq!(max_ram_for(7751), 5703);
+        assert_eq!(max_ram_for(15800), 13752);
     }
 }

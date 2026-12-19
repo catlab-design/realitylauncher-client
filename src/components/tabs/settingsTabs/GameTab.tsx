@@ -5,7 +5,8 @@ import { useTranslation } from "../../../hooks/useTranslation";
 import { cachedMaxRam, cachedSystemRam } from "../../../api";
 import { SettingsPage, SettingsSection, SettingsRow, Toggle, fieldClass, fieldStyle, buttonClass, buttonStyle, primaryButtonStyle } from "./SettingsUI";
 import { DEFAULT_JAVA_ARGUMENTS } from "../../../store/configStore";
-import { RamSlider, RamPresetChips, RAM_PRESETS, recommendedRamFor, formatRam } from "./RamSlider";
+import { RamSlider, RamPresetChips, RAM_PRESETS, formatRam } from "./RamSlider";
+import { recommendedRamFor } from "../../../lib/ramAdvice";
 
 export interface GameTabProps extends SettingsTabProps {
     handleBrowseJava: () => void;
