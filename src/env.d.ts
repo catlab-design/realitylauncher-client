@@ -118,7 +118,8 @@ interface UpdateInstanceOptions {
   loaderVersion?: string;
   javaPath?: string;
   ramMB?: number;
-  javaArguments?: string;
+  javaArguments?: string | null;
+  jvmPreset?: import("./types/launcher").JvmPreset | null;
   autoUpdate?: boolean;
   banner?: string;
   lockedMods?: string[];

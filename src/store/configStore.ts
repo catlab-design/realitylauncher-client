@@ -33,6 +33,7 @@ const defaultConfig: LauncherConfig = {
     backgroundImageOpacity: 0.15,
     fullscreen: false,
     javaArguments: DEFAULT_JAVA_ARGUMENTS,
+    jvmPreset: undefined,
     maxConcurrentDownloads: 8,
     enableMangoHud: false,
     enableGameMode: false,

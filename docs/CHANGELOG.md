@@ -3,6 +3,7 @@
 ### Added
 - Boost FPS: add a tested set of performance mods to your own instance, either with a checkbox when creating it or later in its settings, and remove them again at any time. It adds only what is missing, checks for mods that don't work together, and never touches mods you added. Available for Fabric 1.20.1, 1.21.1, 1.21.11 and 26.4.1, Forge 1.20.1 and NeoForge 1.21.1; not offered for server packs.
 - Export an instance from its settings: as a `.mrpack` to share, with mods found on Modrinth kept as links, or as a `.zip` backup that Reality and Prism Launcher can import. You choose the files; worlds, server lists and screenshots start unticked, and logs and account files are never included.
+- Java performance presets in Settings > Game and in each instance: Standard, Less stutter, Average FPS, Save memory and Custom. The launcher turns a preset into options that fit the Java version in use and leaves them out if that Java refuses them. Arguments you already typed keep working as Custom.
 
 ### Fixed
 - A download whose server stops sending data is now retried after 30 seconds without any, and reported if it keeps failing, instead of waiting forever.

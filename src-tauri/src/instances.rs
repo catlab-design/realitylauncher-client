@@ -43,6 +43,9 @@ pub struct GameInstance {
     #[serde(rename = "ramMB")]
     pub ram_mb: Option<u32>,
     pub java_arguments: Option<String>,
+    /// See `jvm_preset.rs`. Absent: follow the launcher, or `java_arguments` from before presets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jvm_preset: Option<String>,
     pub game_directory: String,
     pub modpack_id: Option<String>,
     pub modpack_version_id: Option<String>,
@@ -261,6 +264,7 @@ pub fn instances_create(options: CreateInstanceOptions) -> Result<GameInstance, 
         java_path: None,
         ram_mb: None,
         java_arguments: None,
+        jvm_preset: None,
         game_directory,
         modpack_id: None,
         modpack_version_id: None,
@@ -353,6 +357,15 @@ pub fn instances_update(
         }
         if let Some(args) = updates.get("javaArguments").and_then(|v| v.as_str()) {
             instance.java_arguments = Some(args.to_string());
+        }
+        match updates.get("jvmPreset") {
+            Some(serde_json::Value::String(preset)) => instance.jvm_preset = Some(preset.clone()),
+            // Back to the launcher's choice; leftover arguments would win over it.
+            Some(serde_json::Value::Null) => {
+                instance.jvm_preset = None;
+                instance.java_arguments = None;
+            }
+            _ => {}
         }
         if let Some(mb) = updates.get("ramMB").and_then(|v| v.as_u64()) {
             instance.ram_mb = Some(mb as u32);

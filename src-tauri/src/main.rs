@@ -24,6 +24,7 @@ mod instances;
 mod keybind_backups;
 mod keybinds;
 mod java;
+mod jvm_preset;
 mod launch_log;
 mod launcher;
 mod mappings;

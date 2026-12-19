@@ -17,6 +17,8 @@ import { cachedMaxRam, cachedSystemRam } from "../../../api";
 
 import modrinthIcon from "../../../assets/modrinth.svg";
 import curseforgeIcon from "../../../assets/curseforge.svg";
+import { JvmPresetPicker } from "../settingsTabs/JvmPresetPicker";
+import { instancePreset } from "../../../lib/jvmPreset";
 import { ExportInstanceModal } from "./ExportInstanceModal";
 import type { LauncherConfig } from "../../../types/launcher";
 
@@ -60,7 +62,6 @@ export function InstanceSettingsModal({
     const [editedLoaderVersion, setEditedLoaderVersion] = useState(instance.loaderVersion);
     const [editedJavaPath, setEditedJavaPath] = useState(instance.javaPath || "");
     const [editedRam, setEditedRam] = useState(instance.ramMB || config.ramMB);
-    const [editedJavaArgs, setEditedJavaArgs] = useState(instance.javaArguments || instance.javaArguments === "" ? instance.javaArguments : config.javaArguments);
     const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
     const [loadingLoaderVersions, setLoadingLoaderVersions] = useState(false);
     const [maxRamMB, setMaxRamMB] = useState(cachedMaxRam);
@@ -85,7 +86,6 @@ export function InstanceSettingsModal({
         setEditedLoaderVersion(instance.loaderVersion);
         setEditedJavaPath(instance.javaPath || "");
         setEditedRam(instance.ramMB || config.ramMB);
-        setEditedJavaArgs(instance.javaArguments || instance.javaArguments === "" ? instance.javaArguments : config.javaArguments);
     }, [instance, config]);
 
     useEffect(() => {
@@ -175,7 +175,6 @@ export function InstanceSettingsModal({
         const updates: Partial<GameInstance> = {};
         if (editedJavaPath !== (instance.javaPath || "")) updates.javaPath = editedJavaPath;
         if (editedRam !== (instance.ramMB || config.ramMB)) updates.ramMB = editedRam;
-        if (editedJavaArgs !== (instance.javaArguments || instance.javaArguments === "" ? instance.javaArguments : config.javaArguments)) updates.javaArguments = editedJavaArgs;
 
         if (Object.keys(updates).length > 0) {
             if (await onUpdate(instance.id, updates)) toast.success(t('settings_saved_success'));
@@ -778,16 +777,19 @@ export function InstanceSettingsModal({
                                         <SettingsRow
                                             colors={colors}
                                             icon={<i className="fa-brands fa-java text-lg"></i>}
-                                            title={t('java_args')}
+                                            title={t('jvm_preset')}
+                                            description={t('jvm_preset_desc')}
                                             below={
-                                                <input
-                                                    type="text"
-                                                    value={editedJavaArgs}
-                                                    onChange={(e) => setEditedJavaArgs(e.target.value)}
-                                                    onBlur={handleSaveJava}
-                                                    placeholder={t('java_args_placeholder')}
-                                                    className={`${fieldClass} w-full font-mono text-sm`}
-                                                    style={fieldStyle(colors)}
+                                                <JvmPresetPicker
+                                                    value={instancePreset(instance)}
+                                                    customArguments={instance.javaArguments ?? ""}
+                                                    allowInherit
+                                                    language={language}
+                                                    colors={colors}
+                                                    onSelect={(choice) => void onUpdate(instance.id, choice === "inherit"
+                                                        ? { jvmPreset: null, javaArguments: null }
+                                                        : { jvmPreset: choice })}
+                                                    onCustomArguments={(javaArguments) => void onUpdate(instance.id, { javaArguments, jvmPreset: "custom" })}
                                                 />
                                             }
                                         />

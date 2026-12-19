@@ -99,6 +99,8 @@ export interface LauncherConfig {
   discordRPCEnabled: boolean;
   fullscreen: boolean;
   javaArguments: string;
+  /** Absent: javaArguments from before presets decide. */
+  jvmPreset?: JvmPreset;
   maxConcurrentDownloads: number;
   /** Linux only: run the game under `mangohud --dlsym`. */
   enableMangoHud?: boolean;
@@ -189,7 +191,9 @@ export interface GameInstance {
   totalPlayTime: number;
   javaPath?: string;
   ramMB?: number;
-  javaArguments?: string;
+  javaArguments?: string | null;
+  /** null asks the backend to follow the launcher setting again. */
+  jvmPreset?: JvmPreset | null;
   gameDirectory: string;
   modpackId?: string;
   modpackVersionId?: string;
@@ -231,6 +235,8 @@ export interface InstallProgress {
   total?: number;
   percent?: number;
 }
+
+export type JvmPreset = 'standard' | 'smooth' | 'throughput' | 'low-memory' | 'custom';
 
 export type ExportFormat = 'mrpack' | 'zip';
 

@@ -490,23 +490,29 @@ fn parse_java_version(output: &str) -> Option<i32> {
     None
 }
 
-pub fn get_java_major_version(java_path: &str) -> Result<i32, String> {
+/// Runs Java without a console window, and never through `javaw.exe`, which
+/// reports a refused option in a dialog instead of exiting.
+pub(crate) fn java_command(java_path: &str) -> Command {
     let check_path = if cfg!(windows) && java_path.to_lowercase().ends_with("javaw.exe") {
         java_path.to_lowercase().replace("javaw.exe", "java.exe")
     } else {
         java_path.to_string()
     };
 
+    #[allow(unused_mut)]
     let mut cmd = Command::new(crate::win_path::java_safe_or_same(Path::new(&check_path)));
-    cmd.arg("-version")
-        .stderr(Stdio::piped())
-        .stdout(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
-    let output = cmd.output()
+    cmd
+}
+
+pub fn get_java_major_version(java_path: &str) -> Result<i32, String> {
+    let output = java_command(java_path)
+        .arg("-version")
+        .output()
         .map_err(|e| format!("Failed to execute Java: {e}"))?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -639,13 +645,15 @@ async fn launch_game(
     )?;
 
     
+    let ram_mb = heap_limit_mb(&instance, &config_val);
+    let extra_args = crate::jvm_preset::launch_args(&instance, &config_val, Path::new(&java_path), ram_mb).await;
     let mut jvm_args = build_jvm_args(
         &effective_version_json,
         &classpath,
         &natives_dir,
         &libraries_dir,
-        &instance,
-        &config_val,
+        ram_mb,
+        extra_args,
     )?;
     mark_stage("branding");
     jvm_args.extend(branding_jvm_args(
@@ -2399,16 +2407,18 @@ fn fit_windows_command_line(
     }
 }
 
+fn heap_limit_mb(instance: &GameInstance, config: &crate::config::LauncherConfig) -> u32 {
+    instance.ram_mb.filter(|mb| *mb > 0).unwrap_or(config.ram_mb)
+}
+
 fn build_jvm_args(
     version_json: &serde_json::Value,
     classpath: &str,
     natives_dir: &Path,
     libraries_dir: &Path,
-    instance: &GameInstance,
-    config: &crate::config::LauncherConfig,
+    ram_mb: u32,
+    extra_args: Vec<String>,
 ) -> Result<Vec<String>, String> {
-    let ram = instance.ram_mb.unwrap_or(config.ram_mb);
-    let ram = if ram == 0 { config.ram_mb } else { ram };
     let version_name = version_json
         .get("id")
         .and_then(|v| v.as_str())
@@ -2416,7 +2426,7 @@ fn build_jvm_args(
     let sep = if cfg!(windows) { ";" } else { ":" };
 
     let mut args = vec![
-        format!("-Xmx{}M", ram),
+        format!("-Xmx{ram_mb}M"),
         "-Dminecraft.eula.accept=true".to_string(),
     ];
 
@@ -2453,15 +2463,7 @@ fn build_jvm_args(
         args.push(classpath.to_string());
     }
 
-    // Append user-configured JVM arguments from instance or config
-    if let Some(ref extra) = instance.java_arguments {
-        args.extend(extra.split_whitespace().map(String::from));
-    } else if let Some(ref extra) = config.extra.get("javaArguments") {
-        if let Some(s) = extra.as_str() {
-            args.extend(s.split_whitespace().map(String::from));
-        }
-    }
-
+    args.extend(extra_args);
     Ok(args)
 }
 
@@ -3486,11 +3488,9 @@ mod tests {
     fn no_hotswap_args_when_tiers_empty() {
         let mc_dir = hs_tmp("off-mc");
         let inst_dir = hs_tmp("off-inst");
-        let instance = fixture_instance(&inst_dir);
         let version_json = serde_json::json!({"id": "1.20.1", "arguments": {"jvm": ["-Dx=${natives_directory}"]}});
-        let config = crate::config::LauncherConfig::default();
         // Today's list: built without any hotswap code in the path.
-        let base = build_jvm_args(&version_json, "cp", &mc_dir.join("natives"), &mc_dir.join("libraries"), &instance, &config).unwrap();
+        let base = build_jvm_args(&version_json, "cp", &mc_dir.join("natives"), &mc_dir.join("libraries"), 4096, vec![]).unwrap();
         let names = crate::mappings::HotswapNames::official();
 
         let mut gates = vec![];

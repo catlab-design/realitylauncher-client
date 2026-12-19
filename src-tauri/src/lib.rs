@@ -25,6 +25,7 @@ pub mod instances;
 pub mod keybind_backups;
 pub mod keybinds;
 pub mod java;
+pub mod jvm_preset;
 pub mod launch_log;
 pub mod launcher;
 pub mod mappings;

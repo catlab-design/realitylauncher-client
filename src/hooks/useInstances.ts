@@ -35,6 +35,7 @@ function isSameInstanceSnapshot(a: GameInstance, b: GameInstance) {
         a.javaPath === b.javaPath &&
         a.ramMB === b.ramMB &&
         a.javaArguments === b.javaArguments &&
+        a.jvmPreset === b.jvmPreset &&
         a.gameDirectory === b.gameDirectory &&
         a.modpackId === b.modpackId &&
         a.modpackVersionId === b.modpackVersionId &&
