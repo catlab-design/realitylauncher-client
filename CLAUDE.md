@@ -119,6 +119,7 @@ src/
 │   ├── perfStats.ts                  # Pure frame/long-task summaries (+ perfStats.test.ts)
 │   ├── perfProbe.ts                  # Dev-only render/frame/long-task collector
 │   ├── perfBench.ts                  # Dev-only scripted bench (VITE_PERF_BENCH=1)
+│   ├── ramAdvice.ts                  # recommendedRamFor(systemRamMB, capMB): RAM advice for both settings screens (+ test)
 │   ├── sounds.ts                     # Sound effects manager
 │   ├── tabKeepAlive.ts               # KEEP_ALIVE_TABS, nextMountedTabs, TabActiveContext/useTabActive (+ test)
 │   └── utils.ts                      # cn(), getContrastColor()
@@ -145,7 +146,7 @@ src-tauri/
 ├── resources/badge.png               # 8×8 pixel-art Reality cube used as the tab-list badge glyph
 ├── build.rs
 ├── capabilities/default.json         # Security permissions
-├── config/                           # Minecraft optimization configs
+├── config/                           # Unused: generated mod config files, read by no code
 │   ├── debugify.json, entityculling.json, lithium.properties
 │   ├── modernfix-mixins.properties, rrp.properties, sodium-mixins.properties
 ├── icons/                            # All platform icon formats
@@ -162,6 +163,7 @@ src-tauri/
     ├── download.rs                   # (315 lines) Shared concurrent download engine
     ├── launch_log.rs                 # Per-launch launcher log (<instance>/logs/launcher.log) + redact() used by every log read
     ├── launcher.rs                   # (2127 lines) Game launch — largest module
+    ├── game_run.rs                   # One game run: process slot + run id, how it ended, cleanup plan, output draining, bounded startup work
     ├── auth.rs                       # Microsoft OAuth + CatID auth
     ├── config.rs                     # (335 lines) Config + RAM detection + folder migration (cancel/progress/rollback)
     ├── instances.rs                  # Instance CRUD + copy_dir_recursive_with_progress
@@ -384,7 +386,7 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 - Backend API base: `https://api.reality.notpumpkins.dev`, backup `https://api.reality.catlabdesign.space` (`domains.rs`; see gotcha 30)
 - Vite dev server port: 5173 (strict, no fallback)
 - Build targets: `chrome105` (Windows), `safari13` (others)
-- Minecraft optimization configs in `src-tauri/config/`
+- `src-tauri/config/` holds mod config files that no code or bundle uses
 
 ### Window Configuration
 - Size: 360×380 (fixed, not resizable)
@@ -430,6 +432,8 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 28. **Mojang auth rate limit** — `login_with_xbox` answers 429 when called too often. `Session.expires_at` tracks the Minecraft token's `expires_in` (~24 h), not the Microsoft access token's (~1 h), so `auth_refresh` before each launch skips the chain while the token is valid. Forced refreshes (cloud 401 retries in `cloud.rs`) reuse a chain that finished within 60 s (`LAST_CHAIN_OK` in `auth.rs`) instead of each calling Mojang
 
 30. **Backup domain and updates** — every service exists on `notpumpkins.dev` and `catlabdesign.space` with the same subdomains. `domains.rs` probes `https://api.reality.notpumpkins.dev/health` (must return `{"status":"ok"}`; redirects count as down so a parking page can't pass) at start-up and every 5 min; when it fails and the backup passes, `API_URL` and `rewrite_url()` move to `catlabdesign.space`. Rust call sites use `crate::domains::API_URL` (a `Display` const, so `format!("{API_URL}/x")` keeps working); the frontend uses `apiUrl()`/`getApiBase()` from `lib/apiBase.ts`, which follow `api-base-changed`. Updates: `fetch_latest_release` reads `https://github.com/catlab-design/realitylauncher-client/releases/latest/download/latest.json` first, then `/launcher/latest` on each API domain. Every installer needs `<installer>.minisig`, signed in `.github/workflows/build.yml` with the `MINISIGN_SECRET_KEY`/`MINISIGN_PASSWORD` secrets (the job fails without them). The release job renames assets with spaces to dots (GitHub's own naming), publishes `latest.json` with GitHub URLs on the release and `latest-cdn.json` as R2 `client/latest.json` for launchers up to 5.4.7 (they only accept the CDN host). Auto-update is driven by `runAutoUpdate` in `LauncherApp.tsx` (5 s after start, then 30 min; 5 min after a failure), not by the `update-available` event
+
+31. **Game run lifecycle** (`game_run.rs`, `launch_game`) — `GAME_PROCESS` holds the child with its launch generation, and each monitor only acts on its own run. An empty slot or another run means the player pressed Stop; both endings go through the same cleanup. `game-started` is emitted under the `GAME_PROCESS` lock, like `game-stopped` in `kill_game`, so they can't be reordered. Start the stdout/stderr readers right after that and never `await` before them: a full pipe stalls the game. Discord "playing" and `game_launch` run in the background (10 s limit each) and cleanup waits for them. Stop never writes a hotswap crash lock. Anything shared between runs (Discord idle, session pruning, the launch log after a Stop) is reset only when no newer launch is active
 
 29. **Non-ASCII paths on Windows** — `java.exe` reads argv, argfiles and its own install folder in the ANSI code page, so a Thai path on a non-Thai-locale PC reaches Java as `?`. Every Java spawn goes through `win_path`: the java path (`java_safe_or_same`, also in `get_java_major_version`/`test_java_execution`/the loader installer), and in `launch_game` `java_safe_paths` rewrites the Minecraft/instance/assets/libraries/natives roots in all args to 8.3 short names, starts the game in the short instance dir, and when `%TEMP%` or `%USERNAME%` is unsafe adds `-Djava.io.tmpdir=<natives>/tmp` and `-Dorg.lwjgl.system.SharedLibraryExtractPath=<natives>`. Short names can be off on non-system drives; then the launch log warns. Run this before `fit_windows_command_line` so the argfile is lossless
 

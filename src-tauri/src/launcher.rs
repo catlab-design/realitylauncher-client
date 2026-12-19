@@ -1,17 +1,17 @@
 use once_cell::sync::Lazy;
 use sha1::{Digest, Sha1};
 use std::fs;
-use std::io::BufRead;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use tauri::Emitter;
 
 use crate::auth::Session;
 use crate::config::get_minecraft_dir;
+use crate::game_run::{drain_lines, may_reset_shared, poll_run, run_startup, RunEnd, RunningGame, STARTUP_LIMIT};
 use crate::instances::{GameInstance, LoaderType};
 
-static GAME_PROCESS: Lazy<Mutex<Option<Child>>> = Lazy::new(|| Mutex::new(None));
+static GAME_PROCESS: Lazy<Mutex<Option<RunningGame>>> = Lazy::new(|| Mutex::new(None));
 static LAUNCHING: Lazy<Mutex<bool>> = Lazy::new(|| Mutex::new(false));
 static PLAYING_INSTANCE_ID: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
 /// Bumped by every kill_game and every successful launch claim. A launch
@@ -44,26 +44,6 @@ pub struct ProgressPayload {
     pub stage: String,
     pub message: String,
     pub progress: f64,
-}
-
-#[derive(Debug, Clone, serde::Serialize)]
-pub struct LogPayload {
-    pub level: String,
-    pub message: String,
-}
-
-
-
-fn classify_log_level(line: &str) -> &'static str {
-    if line.contains("/ERROR]") || line.contains("/FATAL]") {
-        "error"
-    } else if line.contains("/WARN]") {
-        "warn"
-    } else if line.contains("/DEBUG]") {
-        "debug"
-    } else {
-        "info"
-    }
 }
 
 fn redact_args(args: &[String], token: &str) -> String {
@@ -141,7 +121,7 @@ pub fn kill_game(app: tauri::AppHandle) -> Result<(), String> {
     }
     let mut process = GAME_PROCESS.lock().map_err(|e| e.to_string())?;
     let killed_instance_id = PLAYING_INSTANCE_ID.lock().unwrap().clone();
-    if let Some(ref mut child) = *process {
+    if let Some(RunningGame { child, .. }) = process.as_mut() {
         println!("[Launcher] Killing game process");
         #[cfg(target_os = "windows")]
         {
@@ -786,11 +766,47 @@ async fn launch_game(
             let _ = child.kill();
             return Err("Launch cancelled".to_string());
         }
-        *game = Some(child);
+        *game = Some(RunningGame { run: launch_gen, child });
         *LAUNCHING.lock().unwrap() = false;
+        // Emitted under the lock kill_game() emits game-stopped under, so the
+        // two can never arrive in the wrong order.
+        let _ = app.emit(
+            "game-started",
+            GameStartedPayload {
+                instance_id: instance.id.clone(),
+                pid,
+            },
+        );
     }
 
-    
+    let launch_log_path = crate::launch_log::path_for(&instance_dir);
+    let latest_log = instance_dir.join("logs").join("latest.log");
+
+    // Read the pipes before anything that can wait: a full pipe stalls the game.
+    if let Some(stdout) = child_stdout {
+        std::thread::spawn(move || drain_lines(std::io::BufReader::new(stdout), |_| {}));
+    }
+    if let Some(stderr) = child_stderr {
+        let launch_log_path = launch_log_path.clone();
+        std::thread::spawn(move || {
+            // Until the game's logger writes latest.log, stderr is the only
+            // place errors show up (bad JVM flags, too little memory, crashes
+            // during startup); copy those lines into the launch log.
+            let mut game_logging = false;
+            drain_lines(std::io::BufReader::new(stderr), |line| {
+                println!("[Game stderr] {line}");
+                if !game_logging {
+                    game_logging = fs::metadata(&latest_log)
+                        .and_then(|m| m.modified())
+                        .is_ok_and(|t| t >= spawned_at);
+                    if !game_logging {
+                        crate::launch_log::append(&launch_log_path, "Game stderr", "WARN", line);
+                    }
+                }
+            });
+        });
+    }
+
     crate::instances::mark_played(&instance.id);
 
     println!("[Launcher] Game started (pid={pid})");
@@ -798,14 +814,7 @@ async fn launch_game(
     crate::launch_log::info(format!(
         "Minecraft started (Java process {pid}). Its own log follows; the game window can take a minute or two with many mods."
     ));
-    let launch_log_path = crate::launch_log::path_for(&instance_dir);
-    let latest_log = instance_dir.join("logs").join("latest.log");
-    let _ = crate::discord::discord_rpc_update(
-        "playing".to_string(),
-        Some(instance.name.clone()),
-        instance.icon.clone(),
-        instance.cloud_id.clone(),
-    ).await;
+    emit_progress(&app, "running", "Game is running", 1.0);
 
     // Presence (active player count in ml-management/RPC) keys on the CLOUD
     // instance id — the local id is a name slug and never matches. Fall back to
@@ -814,15 +823,30 @@ async fn launch_game(
         .cloud_id
         .clone()
         .unwrap_or_else(|| instance.id.clone());
-    // Warm the users.id cache so the game_launch event carries a userId that
-    // presence can match (non-catid accounts resolve it lazily from the API).
-    crate::telemetry::ensure_user_id_resolved().await;
-    crate::telemetry::queue_event("game_launch", serde_json::json!({
-        "instanceId": telemetry_instance_id,
-        "version": instance.minecraft_version,
-        "loader": format!("{:?}", instance.loader).to_lowercase(),
-    }));
-    crate::telemetry::flush_now();
+    // Discord and the API may be slow or down, so neither holds up the launch.
+    let startup = {
+        let name = instance.name.clone();
+        let icon = instance.icon.clone();
+        let cloud_id = instance.cloud_id.clone();
+        let launch_event = serde_json::json!({
+            "instanceId": telemetry_instance_id,
+            "version": instance.minecraft_version,
+            "loader": format!("{:?}", instance.loader).to_lowercase(),
+        });
+        tokio::spawn(run_startup(
+            STARTUP_LIMIT,
+            async move {
+                let _ = crate::discord::discord_rpc_update("playing".to_string(), Some(name), icon, cloud_id).await;
+            },
+            // Warm the users.id cache so the game_launch event carries a userId that
+            // presence can match (non-catid accounts resolve it lazily from the API).
+            crate::telemetry::ensure_user_id_resolved(),
+            move || {
+                crate::telemetry::queue_event("game_launch", launch_event);
+                crate::telemetry::flush_now();
+            },
+        ))
+    };
 
     // Register even when this launch has no badges of its own, so other
     // Reality players still see this player's badge.
@@ -847,160 +871,72 @@ async fn launch_game(
     let hotswap_session = hotswap_plan.as_ref().map(|p| p.session_dir.clone());
     let hotswap_instance_dir = instance_dir.clone();
 
-    let _ = app.emit(
-        "game-started",
-        GameStartedPayload {
-            instance_id: instance.id.clone(),
-            pid,
-        },
-    );
-
-    emit_progress(&app, "running", "Game is running", 1.0);
-
-    if let Some(stdout) = child_stdout {
-        let app_out = app.clone();
-        std::thread::spawn(move || {
-            let reader = std::io::BufReader::new(stdout);
-            for line in reader.lines().flatten() {
-                let level = classify_log_level(&line);
-                let _ = app_out.emit(
-                    "game-log",
-                    LogPayload {
-                        level: level.to_string(),
-                        message: line,
-                    },
-                );
-            }
-        });
-    }
-
-    if let Some(stderr) = child_stderr {
-        let app_err = app.clone();
-        let launch_log_path = launch_log_path.clone();
-        std::thread::spawn(move || {
-            let reader = std::io::BufReader::new(stderr);
-            // Until the game's logger writes latest.log, stderr is the only
-            // place errors show up (bad JVM flags, too little memory, crashes
-            // during startup); copy those lines into the launch log.
-            let mut game_logging = false;
-            for line in reader.lines().flatten() {
-                println!("[Game stderr] {line}");
-                if !game_logging {
-                    game_logging = fs::metadata(&latest_log)
-                        .and_then(|m| m.modified())
-                        .is_ok_and(|t| t >= spawned_at);
-                    if !game_logging {
-                        crate::launch_log::append(&launch_log_path, "Game stderr", "WARN", &line);
-                    }
-                }
-                let _ = app_err.emit(
-                    "game-log",
-                    LogPayload {
-                        level: "error".to_string(),
-                        message: line,
-                    },
-                );
-            }
-        });
-    }
-
     let instance_id = instance.id.clone();
-    // Keep the cloud id for the game_close presence event (see game_launch above).
-    let telemetry_close_id = instance
-        .cloud_id
-        .clone()
-        .unwrap_or_else(|| instance.id.clone());
     let app_mon = app.clone();
     tokio::spawn(async move {
-        loop {
+        let end = loop {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-
-            enum PollResult {
-                Running,
-                Stopped(Option<i32>),
-                NotSpawning,
+            let polled = poll_run(&mut GAME_PROCESS.lock().unwrap(), launch_gen);
+            if let Some(end) = polled {
+                break end;
             }
+        };
+        println!("[Launcher] Game ended: {end:?}");
+        let plan = end.cleanup();
 
-            let poll = {
-                let mut guard = GAME_PROCESS.lock().unwrap();
-                if let Some(ref mut child) = *guard {
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            *guard = None;
-                            PollResult::Stopped(status.code())
-                        }
-                        Ok(None) => PollResult::Running,
-                        Err(_) => {
-                            *guard = None;
-                            PollResult::Stopped(None)
-                        }
-                    }
-                } else {
-                    PollResult::NotSpawning
-                }
-            }; 
-
-            match poll {
-                PollResult::Running => {}
-                PollResult::Stopped(exit_code) => {
-                    println!("[Launcher] Game stopped (exit={:?})", exit_code);
-                    let (level, message) = match exit_code {
-                        Some(0) => ("INFO", "Minecraft closed normally (exit code 0)".to_string()),
-                        Some(code) => (
-                            "ERROR",
-                            format!("Minecraft closed with exit code {code}. Look above and in crash-reports/ for the cause."),
-                        ),
-                        None => ("WARN", "Minecraft was stopped".to_string()),
-                    };
-                    crate::launch_log::append(&launch_log_path, "Launcher", level, &message);
-                    if let Some(ref presence) = presence {
-                        presence.stop();
-                    }
-                    if let Some(ref watch) = hotswap_watch {
-                        watch.stop();
-                    }
-                    if let Some(ref session) = hotswap_session {
-                        if let Some(version) = crate::hotswap_watch::update_crash_lock(&hotswap_instance_dir, session) {
-                            crate::hotswap_telemetry::send(
-                                "hotswap_crash_lock",
-                                crate::hotswap_telemetry::crash_lock_payload(&hotswap_ctx, version),
-                            );
-                        }
-                        crate::hotswap_watch::prune_sessions(&hotswap_instance_dir, session);
-                    }
-
-                    
-                    crate::telemetry::queue_event("game_close", serde_json::json!({
-                        "instanceId": telemetry_close_id,
-                    }));
-                    crate::telemetry::flush_now();
-
-                    let _ = app_mon.emit(
-                        "game-stopped",
-                        GameStoppedPayload {
-                            instance_id: instance_id.clone(),
-                            exit_code,
-                        },
+        // After a Stop, a relaunch may already have started a new launch log.
+        if plan.emit_stopped || launcher_is_free() {
+            let (level, message) = end.log_line();
+            crate::launch_log::append(&launch_log_path, "Launcher", level, &message);
+        }
+        if let Some(ref presence) = presence {
+            presence.stop();
+        }
+        if let Some(ref watch) = hotswap_watch {
+            watch.stop();
+        }
+        if let Some(ref session) = hotswap_session {
+            if plan.update_crash_lock {
+                if let Some(version) = crate::hotswap_watch::update_crash_lock(&hotswap_instance_dir, session) {
+                    crate::hotswap_telemetry::send(
+                        "hotswap_crash_lock",
+                        crate::hotswap_telemetry::crash_lock_payload(&hotswap_ctx, version),
                     );
-                    *PLAYING_INSTANCE_ID.lock().unwrap() = None;
-                    
-                    let _ = crate::discord::discord_rpc_update(
-                        "idle".to_string(),
-                        None,
-                        None,
-                        None,
-                    ).await;
-                    
-                    break;
-                }
-                PollResult::NotSpawning => {
-                    break;
                 }
             }
+        }
+        if plan.emit_stopped {
+            let exit_code = match end {
+                RunEnd::Exited(code) => code,
+                RunEnd::StoppedByPlayer => None,
+            };
+            let _ = app_mon.emit("game-stopped", GameStoppedPayload { instance_id, exit_code });
+            *PLAYING_INSTANCE_ID.lock().unwrap() = None;
+        }
+        if let Some(ref session) = hotswap_session {
+            // Pruning keeps only this run's session, so leave it to a newer run.
+            if launcher_is_free() {
+                crate::hotswap_watch::prune_sessions(&hotswap_instance_dir, session);
+            }
+        }
+
+        // Keeps game_launch before game_close and "playing" before "idle".
+        let _ = startup.await;
+        crate::telemetry::queue_event("game_close", serde_json::json!({
+            "instanceId": telemetry_instance_id,
+        }));
+        crate::telemetry::flush_now();
+        if launcher_is_free() {
+            let _ = crate::discord::discord_rpc_update("idle".to_string(), None, None, None).await;
         }
     });
 
     Ok(())
+}
+
+/// No launch or game is active, so state shared between runs may be reset.
+fn launcher_is_free() -> bool {
+    may_reset_shared(PLAYING_INSTANCE_ID.lock().unwrap().as_deref())
 }
 
 fn emit_progress(app: &tauri::AppHandle, stage: &str, message: &str, progress: f64) {
