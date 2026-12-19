@@ -1,4 +1,4 @@
-## [Unreleased] — 2026-12-19
+## [5.4.13] — 2026-12-19
 
 ### Fixed
 - Pressing Stop now runs the same cleanup as closing the game: the tab-list badge and active-player presence end, the Discord status returns to the launcher page, and pack-update checks stop. Before, they kept running until the launcher closed.
