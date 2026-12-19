@@ -2,6 +2,7 @@
 
 pub mod admin;
 pub mod auth;
+pub mod boost;
 pub mod cloud;
 pub mod config;
 pub mod content;

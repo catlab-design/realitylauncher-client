@@ -1,0 +1,524 @@
+[
+  {
+    "loader": "fabric",
+    "minecraft": "1.20.1",
+    "minLoader": "0.15.0",
+    "mods": [
+      {
+        "id": "sodium",
+        "name": "Sodium",
+        "version": "0.5.13",
+        "equivalents": [
+          "embeddium",
+          "rubidium"
+        ],
+        "projectId": "AANobbMI",
+        "versionId": "OihdIimA",
+        "fileName": "sodium-fabric-0.5.13+mc1.20.1.jar",
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/OihdIimA/sodium-fabric-0.5.13%2Bmc1.20.1.jar",
+        "size": 971552,
+        "sha512": "81c64f9c2d3402dfa43ee54d8f5a054f5243bfb08984e3addcab9fe885073c79c43c1c8c41e8f30b625d26a656f82a8e5f370bbbbf222ff1c08f4b324edb7ea4",
+        "conflicts": {
+          "optifabric": "*",
+          "canvas": "*",
+          "sodium-blendingregistry": "*",
+          "ocrenderfix_sodium": "*",
+          "betterfpsdist": "<1.20.1-3.8",
+          "bobby": "<5.0.1",
+          "cauldron_dyeing": "<1.0.11",
+          "cullleaves": "<=3.1.0",
+          "custom_hud": "<=3.1.0+1.20",
+          "dashloader": "<5.0.0-beta.2",
+          "farsight": "<1.20.1-4.0",
+          "fluidvoidfading": "<1.1.2",
+          "iceberg": "<1.1.14",
+          "iris": "<1.7.6",
+          "immersive_portals": "<=5.1.3",
+          "indium": "<1.0.36",
+          "notenoughcrashes": "<4.4.6",
+          "noxesium": "<1.0.2",
+          "rayon": "<=1.7.2+1.20.1",
+          "reeses-sodium-options": "<1.7.1",
+          "sodium-extra": "<0.5.4",
+          "sspb": "<3.2.0",
+          "supplementaries": "<=1.20-2.7.32"
+        }
+      },
+      {
+        "id": "lithium",
+        "name": "Lithium",
+        "version": "0.11.4",
+        "equivalents": [
+          "canary",
+          "radium",
+          "roadrunner"
+        ],
+        "projectId": "gvQqBUqZ",
+        "versionId": "iEcXOkz4",
+        "fileName": "lithium-fabric-mc1.20.1-0.11.4.jar",
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/iEcXOkz4/lithium-fabric-mc1.20.1-0.11.4.jar",
+        "size": 691483,
+        "sha512": "31938b7e849609892ffa1710e41f2e163d11876f824452540658c4b53cd13c666dbdad8d200989461932bd9952814c5943e64252530c72bdd5d8641775151500",
+        "conflicts": {
+          "optifabric": "*"
+        }
+      },
+      {
+        "id": "ferritecore",
+        "name": "FerriteCore",
+        "version": "6.0.1",
+        "equivalents": [],
+        "projectId": "uXXizFIs",
+        "versionId": "unerR5MN",
+        "fileName": "ferritecore-6.0.1-fabric.jar",
+        "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/unerR5MN/ferritecore-6.0.1-fabric.jar",
+        "size": 125197,
+        "sha512": "9b7dc686bfa7937815d88c7bbc6908857cd6646b05e7a96ddbdcada328a385bd4ba056532cd1d7df9d2d7f4265fd48bd49ff683f217f6d4e817177b87f6bc457",
+        "conflicts": {
+          "hydrogen": "<=0.3"
+        }
+      },
+      {
+        "id": "immediatelyfast",
+        "name": "ImmediatelyFast",
+        "version": "1.5.6",
+        "equivalents": [],
+        "projectId": "5ZwdcRci",
+        "versionId": "Idc4tXPI",
+        "fileName": "ImmediatelyFast-Fabric-1.5.6+1.20.4.jar",
+        "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/Idc4tXPI/ImmediatelyFast-Fabric-1.5.6%2B1.20.4.jar",
+        "size": 348868,
+        "sha512": "a8b7c254569a144474cae63b44a174905a13f3d5774c078d39ee58e15ba89abf011f26637a17dd7345c2200417809ba39d20f1e08bb995d7a568d3a7ac3294a8",
+        "conflicts": {
+          "optifabric": "*",
+          "vulkanmod": "*",
+          "memoryleakfix": "<=1.1.1"
+        }
+      }
+    ]
+  },
+  {
+    "loader": "fabric",
+    "minecraft": "1.21.1",
+    "minLoader": "0.16.0",
+    "mods": [
+      {
+        "id": "sodium",
+        "name": "Sodium",
+        "version": "0.8.15",
+        "equivalents": [
+          "embeddium",
+          "rubidium"
+        ],
+        "projectId": "AANobbMI",
+        "versionId": "P6SEPTir",
+        "fileName": "sodium-fabric-0.8.15+mc1.21.1.jar",
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/P6SEPTir/sodium-fabric-0.8.15%2Bmc1.21.1.jar",
+        "size": 1578370,
+        "sha512": "76c151defafcee9aedcdfaee142bc9ca426bd2b2cccd15994e10c5a4ed8d7e0c3e2b38466cd3b4810d125908a091576f6e5e9908be016dc62fb6c23843e4f8a0",
+        "conflicts": {
+          "optifabric": "*",
+          "canvas": "*",
+          "vulkanmod": "*",
+          "sodium-blendingregistry": "*",
+          "ocrenderfix_sodium": "*",
+          "betterfpsdist": "<=1.21-4.5",
+          "bobby": "<5.2.4",
+          "chunksfadein": "<3.0.22-1.21",
+          "cull-less-leaves": "<=1.3.0",
+          "cullleaves": "<=3.4.0-fabric",
+          "custom_hud": "<3.4.2",
+          "farsight": "<=1.21-4.3",
+          "iceberg": "<1.3.3",
+          "iris": "<1.8.13",
+          "movingelevators": "<=1.4.7",
+          "notenoughcrashes": "<4.4.8",
+          "noxesium": "<2.3.3",
+          "reeses-sodium-options": "<1.8.0",
+          "sodium-extra": "<0.8.7",
+          "sspb": "<4.1.0",
+          "moreculling": "<1.0.8",
+          "simply-no-shading": "<7.6.2",
+          "betterend": "<=21.0.11",
+          "sodiumoptionsapi": "*",
+          "sodiumoptionsmodcompat": "*",
+          "sodiumextras": "*",
+          "sodiumdynamiclights": "*",
+          "sodiumleafculling": "*",
+          "veil": "<=4.5.2"
+        }
+      },
+      {
+        "id": "lithium",
+        "name": "Lithium",
+        "version": "0.15.4",
+        "equivalents": [
+          "canary",
+          "radium",
+          "roadrunner"
+        ],
+        "projectId": "gvQqBUqZ",
+        "versionId": "N08Z8wog",
+        "fileName": "lithium-fabric-0.15.4+mc1.21.1.jar",
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/N08Z8wog/lithium-fabric-0.15.4%2Bmc1.21.1.jar",
+        "size": 797454,
+        "sha512": "182064b00e6315e2255b857eaab8eb759e6b042ebd4cc8b855ff0d93f875a5a7188fac49f878d7b29d4ef7e6b6341190ad7f6f6f39f4a6d2c62003468b08e4c6",
+        "conflicts": {
+          "optifabric": "*"
+        }
+      },
+      {
+        "id": "ferritecore",
+        "name": "FerriteCore",
+        "version": "7.0.3",
+        "equivalents": [],
+        "projectId": "uXXizFIs",
+        "versionId": "sOzRw3CG",
+        "fileName": "ferritecore-7.0.3-fabric.jar",
+        "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/sOzRw3CG/ferritecore-7.0.3-fabric.jar",
+        "size": 123450,
+        "sha512": "3ad31620fac4ff44327dc7dedbe162b2d978f3f246dc16255a6e400ce9592a0d326fe36a626f3c1bf30a11f813093cbb4dcc107af039cff724d0cdf648541fdf",
+        "conflicts": {
+          "hydrogen": "<=0.3"
+        }
+      },
+      {
+        "id": "immediatelyfast",
+        "name": "ImmediatelyFast",
+        "version": "1.6.15",
+        "equivalents": [],
+        "projectId": "5ZwdcRci",
+        "versionId": "aLnBqxFW",
+        "fileName": "ImmediatelyFast-Fabric-1.6.15+1.21.1.jar",
+        "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/aLnBqxFW/ImmediatelyFast-Fabric-1.6.15%2B1.21.1.jar",
+        "size": 342235,
+        "sha512": "d4ac2d574d80000cd59b0b362706a6f86778bfc717748dca854f05ee8d09ce158738488e58c6b8ee05d5e54017f05b6c66c3bcaa3fa357d38cbfd75893dda9f4",
+        "conflicts": {
+          "vulkanmod": "*"
+        }
+      }
+    ]
+  },
+  {
+    "loader": "fabric",
+    "minecraft": "1.21.11",
+    "minLoader": "0.18.0",
+    "mods": [
+      {
+        "id": "sodium",
+        "name": "Sodium",
+        "version": "0.8.15",
+        "equivalents": [
+          "embeddium",
+          "rubidium"
+        ],
+        "projectId": "AANobbMI",
+        "versionId": "YDluZZCl",
+        "fileName": "sodium-fabric-0.8.15+mc1.21.11.jar",
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/YDluZZCl/sodium-fabric-0.8.15%2Bmc1.21.11.jar",
+        "size": 1915377,
+        "sha512": "3b1b7f8616e65abeff433f7f104b58aa23ae8dc600452bbf44fc31fa384732a5d006df332dfb9784cf2a2eac220fc48ebc7547c023ad564f404a034b4b20fdb5",
+        "conflicts": {
+          "optifabric": "*",
+          "canvas": "*",
+          "vulkanmod": "*",
+          "optimalaim": "<2.0.0",
+          "sodium-blendingregistry": "*",
+          "ocrenderfix_sodium": "*",
+          "betterfpsdist": "<=1.21-4.5",
+          "bobby": "<5.2.4",
+          "chunksfadein": "<2.0.2-1.21.2",
+          "cull-less-leaves": "<=1.3.0",
+          "cullleaves": "<=3.4.0-fabric",
+          "custom_hud": "<3.4.2",
+          "farsight": "<=1.21-4.3",
+          "iceberg": "<1.2.7",
+          "iris": "<=1.10.7",
+          "movingelevators": "<=1.4.7",
+          "notenoughcrashes": "<4.4.8",
+          "noxesium": "<2.3.3",
+          "reeses-sodium-options": "<2.0.2",
+          "fabric-api": "<0.140.0",
+          "sodium-extra": "<0.8.0",
+          "audio_engine_tweaks": "<1.2.12",
+          "sspb": "<6.0.0",
+          "moreculling": "<1.6.0-beta.2",
+          "simply-no-shading": "<7.6.2",
+          "betterend": "<=21.0.11",
+          "enchanteds_sodium_options": "<1.0.1"
+        }
+      },
+      {
+        "id": "lithium",
+        "name": "Lithium",
+        "version": "0.21.4",
+        "equivalents": [
+          "canary",
+          "radium",
+          "roadrunner"
+        ],
+        "projectId": "gvQqBUqZ",
+        "versionId": "Ow7wA0kG",
+        "fileName": "lithium-fabric-0.21.4+mc1.21.11.jar",
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/Ow7wA0kG/lithium-fabric-0.21.4%2Bmc1.21.11.jar",
+        "size": 900462,
+        "sha512": "f14a5c3d2fad786347ca25083f902139694f618b7c103947f2fd067a7c5ee88a63e1ef8926f7d693ea79ed7d00f57317bae77ef9c2d630bf5ed01ac97a752b94",
+        "conflicts": {
+          "optifabric": "*"
+        }
+      },
+      {
+        "id": "ferritecore",
+        "name": "FerriteCore",
+        "version": "8.2.0",
+        "equivalents": [],
+        "projectId": "uXXizFIs",
+        "versionId": "Ii0gP3D8",
+        "fileName": "ferritecore-8.2.0-fabric.jar",
+        "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/Ii0gP3D8/ferritecore-8.2.0-fabric.jar",
+        "size": 80138,
+        "sha512": "3210926a82eb32efd9bcebabe2f6c053daf5c4337eebc6d5bacba96d283510afbde646e7e195751de795ec70a2ea44fef77cb54bf22c8e57bb832d6217418869",
+        "conflicts": {
+          "hydrogen": "<=0.3"
+        }
+      },
+      {
+        "id": "immediatelyfast",
+        "name": "ImmediatelyFast",
+        "version": "1.14.4",
+        "equivalents": [],
+        "projectId": "5ZwdcRci",
+        "versionId": "H6kGSQ5g",
+        "fileName": "ImmediatelyFast-Fabric-1.14.4+1.21.11.jar",
+        "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/H6kGSQ5g/ImmediatelyFast-Fabric-1.14.4%2B1.21.11.jar",
+        "size": 310833,
+        "sha512": "d8e22ec825a94e10aed6d2b3da258eed2517b86f67c8ef1f5a8cb014ca96227c6d52223c33e39dafefc0ecd3223d87fd13348a9ea8286c1271d3de952586cf27",
+        "conflicts": {}
+      }
+    ]
+  },
+  {
+    "loader": "fabric",
+    "minecraft": "26.4.1",
+    "minLoader": "0.20.1",
+    "mods": [
+      {
+        "id": "sodium",
+        "name": "Sodium",
+        "version": "0.9.4",
+        "equivalents": [
+          "embeddium",
+          "rubidium"
+        ],
+        "projectId": "AANobbMI",
+        "versionId": "Q5eO2uNw",
+        "fileName": "sodium-fabric-0.9.4+mc26.4.jar",
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/Q5eO2uNw/sodium-fabric-0.9.4%2Bmc26.4.jar",
+        "size": 2228088,
+        "sha512": "e4dea8840af5397584f0b665b6acc551ce0170e41f47428b11f18755269203c7ab3133d89e171ea28af14dfdad279e328252246e7d1d137315e258df6cb3f391",
+        "conflicts": {
+          "optifabric": "*",
+          "canvas": "*",
+          "vulkanmod": "*",
+          "optimalaim": "<2.0.0",
+          "sodium-blendingregistry": "*",
+          "ocrenderfix_sodium": "*",
+          "betterfpsdist": "<=26.2-6.2",
+          "bobby": "<5.2.4",
+          "chunksfadein": "<2.0.2-1.21.2",
+          "cull-less-leaves": "<=1.3.0",
+          "cullleaves": "<=3.4.0-fabric",
+          "custom_hud": "<3.4.2",
+          "farsight": "<=1.21-4.3",
+          "iceberg": "<1.2.7",
+          "iris": "<=1.12.0",
+          "movingelevators": "<=1.4.7",
+          "notenoughcrashes": "<4.4.8",
+          "noxesium": "<2.3.3",
+          "reeses-sodium-options": "<=2.2.0",
+          "fabric-api": "<0.145.1",
+          "sodium-extra": "<0.8.0",
+          "audio_engine_tweaks": "<1.2.12",
+          "sspb": "<6.0.0",
+          "moreculling": "<1.9.2",
+          "simply-no-shading": "<7.6.2",
+          "betterend": "<=21.0.11",
+          "enchanteds_sodium_options": "<1.0.1",
+          "betterblockentities": "<=1.4.0",
+          "fusion": "<=1.3.16",
+          "polytone": "<=26.3-6.8.6",
+          "jsmacros": "<2.2.2",
+          "bigwater": "<1.2.1-fabric"
+        }
+      },
+      {
+        "id": "lithium",
+        "name": "Lithium",
+        "version": "0.27.1",
+        "equivalents": [
+          "canary",
+          "radium",
+          "roadrunner"
+        ],
+        "projectId": "gvQqBUqZ",
+        "versionId": "8yeb3Imo",
+        "fileName": "lithium-fabric-0.27.1+mc26.4.jar",
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/8yeb3Imo/lithium-fabric-0.27.1%2Bmc26.4.jar",
+        "size": 926695,
+        "sha512": "fa48f8b2626f7186eb8764dd29e946f489e0b158696e69e1626a204b0036d1d95964f50f774ab18097ed4b71ffeafd6b9d1b1fb8ca10eaa1eec10d1ca2b2599a",
+        "conflicts": {
+          "optifabric": "*"
+        }
+      },
+      {
+        "id": "immediatelyfast",
+        "name": "ImmediatelyFast",
+        "version": "1.18.0",
+        "equivalents": [],
+        "projectId": "5ZwdcRci",
+        "versionId": "VMPIPJjH",
+        "fileName": "ImmediatelyFast-Fabric-1.18.0+26.4.jar",
+        "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/VMPIPJjH/ImmediatelyFast-Fabric-1.18.0%2B26.4.jar",
+        "size": 105392,
+        "sha512": "b17df2327e6053c9568cbee7bcd0f283b93f9520ebc70b5cfcd1499261ef8253d6216d932b1a288b561b2809c35804688df7f6948dae16f55a733d0b8be9895f",
+        "conflicts": {}
+      }
+    ]
+  },
+  {
+    "loader": "forge",
+    "minecraft": "1.20.1",
+    "minLoader": "46.0.1",
+    "mods": [
+      {
+        "id": "embeddium",
+        "name": "Embeddium",
+        "version": "0.3.31",
+        "equivalents": [
+          "rubidium",
+          "sodium"
+        ],
+        "projectId": "sk9rgfiA",
+        "versionId": "UTbfe5d1",
+        "fileName": "embeddium-0.3.31+mc1.20.1.jar",
+        "url": "https://cdn.modrinth.com/data/sk9rgfiA/versions/UTbfe5d1/embeddium-0.3.31%2Bmc1.20.1.jar",
+        "size": 1320675,
+        "sha512": "ffbf2da4685260a4d5c14c621708bd20722563f084f042d3dfb0a7b87f048e39299648c854a93939129da0d23a15a91ec628560d601e76074b08e275f6e132e9",
+        "conflicts": {
+          "oculus": "<=1.6.15",
+          "textrues_embeddium_options": "*"
+        }
+      },
+      {
+        "id": "ferritecore",
+        "name": "FerriteCore",
+        "version": "6.0.1",
+        "equivalents": [],
+        "projectId": "uXXizFIs",
+        "versionId": "DG5Fn9Sz",
+        "fileName": "ferritecore-6.0.1-forge.jar",
+        "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/DG5Fn9Sz/ferritecore-6.0.1-forge.jar",
+        "size": 123034,
+        "sha512": "a1960a7c03dc32d4ccaccaf28afdd9b078758bbd62d15a91d4039a83fa9397a098e89b69591f6bd5190254d9ee97e502504154b9aec764adb8c65f000b75ba2c",
+        "conflicts": {}
+      },
+      {
+        "id": "immediatelyfast",
+        "name": "ImmediatelyFast",
+        "version": "1.5.6",
+        "equivalents": [],
+        "projectId": "5ZwdcRci",
+        "versionId": "6XSg01MA",
+        "fileName": "ImmediatelyFast-Forge-1.5.6+1.20.4.jar",
+        "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/6XSg01MA/ImmediatelyFast-Forge-1.5.6%2B1.20.4.jar",
+        "size": 532088,
+        "sha512": "7fe3a5a42c72c220e4aad0f7e525d491fbc3efd90365c69dee45fe3bd68c84d3f12293200850aa919b599faf780d811c72b11b329aef1c1e9a6808bcf789a1a9",
+        "conflicts": {}
+      },
+      {
+        "id": "modernfix",
+        "name": "ModernFix",
+        "version": "5.28.10",
+        "equivalents": [],
+        "projectId": "nmDcB62a",
+        "versionId": "bCLtNjlN",
+        "fileName": "modernfix-forge-5.28.10+mc1.20.1.jar",
+        "url": "https://cdn.modrinth.com/data/nmDcB62a/versions/bCLtNjlN/modernfix-forge-5.28.10%2Bmc1.20.1.jar",
+        "size": 1045859,
+        "sha512": "8c09f5d3ffc61800edd8ef963d962f168eaef893c68a3720ca1daec0f068c90ce2866a7533267a1b83dec70f129da007cad76c1dc92cd073d656880a81633f34",
+        "conflicts": {}
+      }
+    ]
+  },
+  {
+    "loader": "neoforge",
+    "minecraft": "1.21.1",
+    "minLoader": "21.1.262",
+    "mods": [
+      {
+        "id": "sodium",
+        "name": "Sodium",
+        "version": "0.8.15",
+        "equivalents": [
+          "embeddium",
+          "rubidium"
+        ],
+        "projectId": "AANobbMI",
+        "versionId": "npJ9iftz",
+        "fileName": "sodium-neoforge-0.8.15+mc1.21.1.jar",
+        "url": "https://cdn.modrinth.com/data/AANobbMI/versions/npJ9iftz/sodium-neoforge-0.8.15%2Bmc1.21.1.jar",
+        "size": 1298426,
+        "sha512": "6908e26136de93527135ac8985e2db6908a44f4d6177caae384a435a9cc1ca5f8f9bea8caa074ccee683284c5ee3512d30129011ae990eebacdab7a5ef8715a4",
+        "conflicts": {
+          "iris": "<1.8.13",
+          "iceberg": "<1.3.3",
+          "veil": "<4.5.3",
+          "simplebedrockmodel": "<2.6.4"
+        }
+      },
+      {
+        "id": "lithium",
+        "name": "Lithium",
+        "version": "0.15.4",
+        "equivalents": [
+          "canary",
+          "radium",
+          "roadrunner"
+        ],
+        "projectId": "gvQqBUqZ",
+        "versionId": "DDUrRVCA",
+        "fileName": "lithium-neoforge-0.15.4+mc1.21.1.jar",
+        "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/DDUrRVCA/lithium-neoforge-0.15.4%2Bmc1.21.1.jar",
+        "size": 774220,
+        "sha512": "2735da2088b88a8bdcd4ad02a2b6fffbfd3925557cefd4fa54b5477dfb9e582ea7f521300c060f57dff1325dd21bff276b7333363ad3371ed6893e3de9eca9cd",
+        "conflicts": {}
+      },
+      {
+        "id": "ferritecore",
+        "name": "FerriteCore",
+        "version": "7.0.3",
+        "equivalents": [],
+        "projectId": "uXXizFIs",
+        "versionId": "x7kQWVju",
+        "fileName": "ferritecore-7.0.3-neoforge.jar",
+        "url": "https://cdn.modrinth.com/data/uXXizFIs/versions/x7kQWVju/ferritecore-7.0.3-neoforge.jar",
+        "size": 121559,
+        "sha512": "19af89a2075bb10a63884fa853ebf84b02c79dc3242430ecdad056fd764fdcde367a7303276b329df01b0736e2ef264c5d80c7dc92c6aebd244f556a230bb417",
+        "conflicts": {}
+      },
+      {
+        "id": "immediatelyfast",
+        "name": "ImmediatelyFast",
+        "version": "1.6.15",
+        "equivalents": [],
+        "projectId": "5ZwdcRci",
+        "versionId": "EJzmEPZV",
+        "fileName": "ImmediatelyFast-NeoForge-1.6.15+1.21.1.jar",
+        "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/EJzmEPZV/ImmediatelyFast-NeoForge-1.6.15%2B1.21.1.jar",
+        "size": 368896,
+        "sha512": "c115cad7b060373fc597aae08c685e2d56f173b88b792a4a2c229e222f8da293b99865e9553cf716483d3c3d6a18f31c51c5dd55be22d4625ed2c962d7b94fd0",
+        "conflicts": {}
+      }
+    ]
+  }
+]

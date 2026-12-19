@@ -6,6 +6,7 @@
 
 mod admin;
 mod auth;
+mod boost;
 mod cloud;
 mod config;
 mod content;
