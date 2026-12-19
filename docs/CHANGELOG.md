@@ -6,6 +6,9 @@
 - Pressing Stop just after the game starts no longer leaves the launcher showing it as running.
 - Recommended memory no longer jumps up on PCs that report slightly less RAM than their nominal size: an "8 GB" PC is advised 4 GB instead of 5.6 GB. Instance settings and Settings > Game now give the same advice and limit, and a 4 GB PC can no longer give the game all of its memory. Saved values are not changed.
 
+### Added
+- `scripts/measure-play.sh` (Linux, for developers) measures the memory and CPU use of the launcher, its WebKit processes and the game while playing.
+
 ### Perf
 - The launcher no longer processes and sends an event for every line the game prints; nothing used those events.
 

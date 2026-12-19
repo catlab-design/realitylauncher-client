@@ -24,6 +24,7 @@
 │   └── plans/2026-06-29-electron-to-tauri-migration.md
 ├── agent/                             # Java agent for in-game branding (Maven; built jar is committed to src-tauri/resources/)
 ├── scripts/fix-asset-src.mjs          # Astro → Vite asset codemod
+├── scripts/measure-play.sh            # Linux: samples PSS/CPU of launcher, WebKit and game from /proc
 ├── src/                                # React frontend source
 ├── src-tauri/                          # Rust + Tauri backend
 ├── index.html                          # Entry HTML (lang="th")
@@ -375,6 +376,7 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 | `bun test` | Run all tests |
 | `bun run check:bridge` | Typecheck bridge files |
 | `bun run build:agent` | Rebuild the branding Java agent (needs JDK + Maven) and copy it to `src-tauri/resources/` |
+| `scripts/measure-play.sh --label visible --seconds 60 --out <dir>` | Linux, read-only: samples memory (PSS) and CPU of the running launcher, its WebKit processes and the game into a CSV and prints medians. Finds the launcher by itself, or takes `--pid` |
 | `VITE_PERF_BENCH=1 VITE_PERF_BENCH_EXIT=1 bun run tauri dev 2>&1 \| grep PERF_REPORT` | Dev-only perf bench: cycles tabs, scrolls Explore/Servers, fakes a progress burst, prints JSON, closes the window. Reads local data only. |
 
 ---
