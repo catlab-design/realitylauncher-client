@@ -1355,7 +1355,7 @@ fn image_mime_for(path: &str) -> &'static str {
     }
 }
 
-fn read_zip_text<R: std::io::Read + std::io::Seek>(
+pub(crate) fn read_zip_text<R: std::io::Read + std::io::Seek>(
     zip: &mut zip::ZipArchive<R>,
     name: &str,
 ) -> Option<String> {
@@ -1368,7 +1368,7 @@ fn read_zip_text<R: std::io::Read + std::io::Seek>(
 /// Parse JSON, tolerating the raw control characters some mods leave in their
 /// metadata strings (e.g. literal newlines in a description) which strict JSON
 /// rejects. Retries with control chars replaced by spaces.
-fn parse_json_lenient(txt: &str) -> Option<serde_json::Value> {
+pub(crate) fn parse_json_lenient(txt: &str) -> Option<serde_json::Value> {
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(txt) {
         return Some(v);
     }
@@ -1409,7 +1409,7 @@ fn read_zip_icon<R: std::io::Read + std::io::Seek>(
 /// `version` vs `versionRange`), and strips trailing `#...` comments before
 /// unquoting so `logoFile = "icon.png" #optional` yields `icon.png`, not
 /// `icon.png" #optional`.
-fn toml_str(src: &str, key: &str) -> Option<String> {
+pub(crate) fn toml_str(src: &str, key: &str) -> Option<String> {
     for line in src.lines() {
         let line = line.trim();
         let Some(rest) = line.strip_prefix(key) else {
