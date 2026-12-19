@@ -1404,7 +1404,11 @@ export function InstanceDetail({
                         key="instance-settings"
                         colors={colors}
                         instance={instance}
-                        onClose={() => setShowSettings(false)}
+                        onClose={() => {
+                            setShowSettings(false);
+                            // Boost FPS in settings adds and removes mods.
+                            if (loadedTabs.has("mods")) loadMods({ silent: true });
+                        }}
                         onUpdate={onUpdate}
                         onDelete={onDelete}
                         onDuplicate={onDuplicate}

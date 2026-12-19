@@ -25,6 +25,7 @@
 ├── agent/                             # Java agent for in-game branding (Maven; built jar is committed to src-tauri/resources/)
 ├── scripts/fix-asset-src.mjs          # Astro → Vite asset codemod
 ├── scripts/measure-play.sh            # Linux: samples PSS/CPU of launcher, WebKit and game from /proc
+├── scripts/check-boost-catalog.mjs    # Checks every pinned Boost FPS file against Modrinth
 ├── src/                                # React frontend source
 ├── src-tauri/                          # Rust + Tauri backend
 ├── index.html                          # Entry HTML (lang="th")
@@ -108,6 +109,7 @@ src/
 ├── lib/
 │   ├── apiBase.ts                    # API_BASE_URL + apiUrl(path, params) for frontend fetches (+ test)
 │   ├── bulkDelete.ts
+│   ├── boost.ts                      # Boost FPS view state, block reasons and error texts (+ test)
 │   ├── constants.ts                  # COLOR_THEMES map
 │   ├── externalUrl.ts                # getSafeExternalUrl(): only http(s) links reach openExternal (+ test)
 │   ├── firstRunOnboarding.ts
@@ -145,6 +147,7 @@ src-tauri/
 ├── tauri.conf.json                   # App name, window config (360×380 fixed), bundle
 ├── resources/reality-agent.jar       # Built branding agent, embedded with include_bytes! (rebuild: bun run build:agent)
 ├── resources/badge.png               # 8×8 pixel-art Reality cube used as the tab-list badge glyph
+├── resources/boost-catalog.json      # Boost FPS: exact Modrinth builds per loader + Minecraft version
 ├── build.rs
 ├── capabilities/default.json         # Security permissions
 ├── config/                           # Unused: generated mod config files, read by no code
@@ -178,6 +181,7 @@ src-tauri/
     ├── modpack.rs                    # Modpack install: .mrpack, CurseForge .zip, Prism/MultiMC instance .zip (mmc-pack.json)
     ├── keybinds.rs                   # Pack keybinds (reality/keybinds.json): apply `key_` lines to options.txt on first install / Repair
     ├── keybind_backups.rs            # Keybind backups (<app data>/keybind-backups/<instance id>/) + list/create/restore/delete commands
+    ├── boost.rs                      # Boost FPS: pinned mod catalog (`resources/boost-catalog.json`), plan, all-or-nothing install, removal, commands
     ├── content.rs                    # Mod/resourcepack management
     ├── cloud.rs                      # Cloud sync, server instances, invitations
     ├── admin.rs                      # Admin commands (10)
@@ -255,7 +259,7 @@ ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep
 ### 3.5 i18n
 - English: `translations-en.ts` — 1111 keys
 - Thai: `translations-th.ts` — 732+ keys (default fallback)
-- Hook: `useTranslation()` reads `configStore.language`, supports parameter interpolation (`{{param}}`)
+- Hook: `useTranslation()` reads `configStore.language`, supports parameter interpolation (`{param}`)
 - Usage: `const { t } = useTranslation(); t('settings.general')`
 
 ### 3.6 Styling
@@ -298,6 +302,7 @@ ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep
 | **modrinth** | `modrinth_search`, `get_project`, `get_versions`, etc. |
 | **curseforge** | `curseforge_search`, `get_project`, `get_files`, `get_description`, `clear_cache` |
 | **keybinds** | `keybind_backups_list`, `keybind_backup_create` (returns `null` when unchanged / no keys), `keybind_backup_restore` (rejects `"game-running"`), `keybind_backup_delete` |
+| **boost** | `boost_supported(minecraft_version, loader, loader_version?)`, `boost_plan`, `boost_install` (emits `boost-progress` `{instanceId, done, total}`; rejects `"busy"`, `"game-running"`, `"blocked"`, `"already-installed"`), `boost_remove` (returns `{removed, kept}`) |
 | **modpack** | `install`, `install_from_modrinth`, `install_from_curseforge`, `cancel_install`, `pre_install`, `list_files` |
 | **update** | `check_latest_version`, `download_update` (emits `update-error` on failure), `install_update` |
 | **domains** | `get_api_base` (event `api-base-changed`) |
@@ -375,6 +380,7 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 | `bun run tauri build` | Build production Tauri native app |
 | `bun test` | Run all tests |
 | `bun run check:bridge` | Typecheck bridge files |
+| `bun run check:boost` | Check the pinned Boost FPS files against Modrinth (needs network) |
 | `bun run build:agent` | Rebuild the branding Java agent (needs JDK + Maven) and copy it to `src-tauri/resources/` |
 | `scripts/measure-play.sh --label visible --seconds 60 --out <dir>` | Linux, read-only: samples memory (PSS) and CPU of the running launcher, its WebKit processes and the game into a CSV and prints medians. Finds the launcher by itself, or takes `--pid` |
 | `VITE_PERF_BENCH=1 VITE_PERF_BENCH_EXIT=1 bun run tauri dev 2>&1 \| grep PERF_REPORT` | Dev-only perf bench: cycles tabs, scrolls Explore/Servers, fakes a progress burst, prints JSON, closes the window. Reads local data only. |
@@ -436,6 +442,8 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 30. **Backup domain and updates** — every service exists on `notpumpkins.dev` and `catlabdesign.space` with the same subdomains. `domains.rs` probes `https://api.reality.notpumpkins.dev/health` (must return `{"status":"ok"}`; redirects count as down so a parking page can't pass) at start-up and every 5 min; when it fails and the backup passes, `API_URL` and `rewrite_url()` move to `catlabdesign.space`. Rust call sites use `crate::domains::API_URL` (a `Display` const, so `format!("{API_URL}/x")` keeps working); the frontend uses `apiUrl()`/`getApiBase()` from `lib/apiBase.ts`, which follow `api-base-changed`. Updates: `fetch_latest_release` reads `https://github.com/catlab-design/realitylauncher-client/releases/latest/download/latest.json` first, then `/launcher/latest` on each API domain. Every installer needs `<installer>.minisig`, signed in `.github/workflows/build.yml` with the `MINISIGN_SECRET_KEY`/`MINISIGN_PASSWORD` secrets (the job fails without them). The release job renames assets with spaces to dots (GitHub's own naming), publishes `latest.json` with GitHub URLs on the release and `latest-cdn.json` as R2 `client/latest.json` for launchers up to 5.4.7 (they only accept the CDN host). Auto-update is driven by `runAutoUpdate` in `LauncherApp.tsx` (5 s after start, then 30 min; 5 min after a failure), not by the `update-available` event
 
 31. **Game run lifecycle** (`game_run.rs`, `launch_game`) — `GAME_PROCESS` holds the child with its launch generation, and each monitor only acts on its own run. An empty slot or another run means the player pressed Stop; both endings go through the same cleanup. `game-started` is emitted under the `GAME_PROCESS` lock, like `game-stopped` in `kill_game`, so they can't be reordered. Start the stdout/stderr readers right after that and never `await` before them: a full pipe stalls the game. Discord "playing" and `game_launch` run in the background (10 s limit each) and cleanup waits for them. Discord's IPC blocks without yielding, so call it through `run_blocking_bounded`, never inside a plain `timeout`. Stop never writes a hotswap crash lock. Anything shared between runs (Discord idle, session pruning, the launch log after a Stop) is reset only when no newer launch is active
+
+32. **Boost FPS** (`boost.rs`) — `boost-catalog.json` pins exact builds, and a row is added only after that whole set has entered a world in the real game; never switch it to "latest". `conflicts` is copied from each jar's own `breaks` / `incompatible` list, because Fabric refuses to start the game when one matches: update it together with the build, then run `bun run check:boost`. `.reality/boost.json` lists the files the launcher added (name + SHA-512) and is written before the first move into `mods/`; removal deletes only files that still match. `instances_update` removes the set when the Minecraft version or loader changes, and `instances_duplicate` copies the record. Never for instances with a `cloudId`
 
 29. **Non-ASCII paths on Windows** — `java.exe` reads argv, argfiles and its own install folder in the ANSI code page, so a Thai path on a non-Thai-locale PC reaches Java as `?`. Every Java spawn goes through `win_path`: the java path (`java_safe_or_same`, also in `get_java_major_version`/`test_java_execution`/the loader installer), and in `launch_game` `java_safe_paths` rewrites the Minecraft/instance/assets/libraries/natives roots in all args to 8.3 short names, starts the game in the short instance dir, and when `%TEMP%` or `%USERNAME%` is unsafe adds `-Djava.io.tmpdir=<natives>/tmp` and `-Dorg.lwjgl.system.SharedLibraryExtractPath=<natives>`. Short names can be off on non-system drives; then the launch log warns. Run this before `fit_windows_command_line` so the argfile is lossless
 
