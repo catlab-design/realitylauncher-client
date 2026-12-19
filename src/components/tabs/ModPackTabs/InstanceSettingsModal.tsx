@@ -17,6 +17,7 @@ import { cachedMaxRam, cachedSystemRam } from "../../../api";
 
 import modrinthIcon from "../../../assets/modrinth.svg";
 import curseforgeIcon from "../../../assets/curseforge.svg";
+import { ExportInstanceModal } from "./ExportInstanceModal";
 import type { LauncherConfig } from "../../../types/launcher";
 
 type SettingsTab = "general" | "installation" | "java";
@@ -50,6 +51,7 @@ export function InstanceSettingsModal({
     const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
     const [editedName, setEditedName] = useState(instance.name);
     const [deleteConfirm, setDeleteConfirm] = useState(false);
+    const [showExport, setShowExport] = useState(false);
 
 
 
@@ -341,6 +343,21 @@ export function InstanceSettingsModal({
                                                             style={{ backgroundColor: colors.surfaceContainerHighest, borderColor: colors.outline + "20", color: colors.onSurface }}
                                                         >
                                                             <i className="fa-regular fa-copy" /> {t('duplicate')}
+                                                        </button>
+                                                    </div>
+                                                )}
+                                                {!instance.cloudId && (
+                                                    <div>
+                                                        <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('export_instance_title')}</h4>
+                                                        <p className="text-xs mb-2 opacity-70" style={{ color: colors.onSurfaceVariant }}>
+                                                            {t('export_instance_desc')}
+                                                        </p>
+                                                        <button
+                                                            onClick={() => { playClick(); setShowExport(true); }}
+                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition-all hover:opacity-80 border"
+                                                            style={{ backgroundColor: colors.surfaceContainerHighest, borderColor: colors.outline + "20", color: colors.onSurface }}
+                                                        >
+                                                            <i className="fa-solid fa-file-export" /> {t('export')}
                                                         </button>
                                                     </div>
                                                 )}
@@ -783,6 +800,11 @@ export function InstanceSettingsModal({
                         </div>
                     </motion.div>
                 </motion.div>
+                <AnimatePresence>
+                    {showExport && (
+                        <ExportInstanceModal instance={instance} colors={colors} language={language} onClose={() => setShowExport(false)} />
+                    )}
+                </AnimatePresence>
             </Portal>
         );
     }

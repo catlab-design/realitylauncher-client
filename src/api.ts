@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { BoostPlan, BoostRemoveResult, GameInstance, KeybindBackup, LauncherConfig } from './types/launcher';
+import type { BoostPlan, BoostRemoveResult, ExportFormat, ExportNode, ExportOptions, ExportResult, GameInstance, KeybindBackup, LauncherConfig } from './types/launcher';
 import { getSafeExternalUrl } from './lib/externalUrl';
 
 /** A read of an instance log; text is already censored by the backend. Times are epoch ms (0 = unknown). */
@@ -275,6 +275,11 @@ export const api = {
         invoke<any>('curseforge_get_description', { projectId: Number(projectId) }),
     modrinthGetTeam: (projectId: string) => invoke<any>('modrinth_get_team', { projectId }),
 
+    instanceExportFiles: (instanceId: string) => invoke<ExportNode[]>('instance_export_files', { instanceId }),
+    browseExportPath: (name: string, format: ExportFormat) =>
+        invoke<string | null>('browse_export_path', { name, format }),
+    instanceExport: (options: ExportOptions) => invoke<ExportResult>('instance_export', { options }),
+    instanceExportCancel: () => invoke<void>('instance_export_cancel'),
     modpackInstall: (filePath: string) =>
         invoke<{ ok: boolean; instanceId?: string; instance?: GameInstance; name?: string; error?: string; failedFiles?: string[] }>(
             'modpack_install',

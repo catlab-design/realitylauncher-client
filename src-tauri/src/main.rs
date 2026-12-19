@@ -15,6 +15,7 @@ mod curseforge;
 mod discord;
 mod domains;
 mod download;
+mod export;
 mod fs_utils;
 mod game_run;
 mod game_window;
@@ -171,6 +172,10 @@ fn main() {
             modpack::modpack_install_from_modrinth,
             modpack::modpack_install_from_curseforge,
             modpack::modpack_cancel_install,
+            export::instance_export_files,
+            export::browse_export_path,
+            export::instance_export,
+            export::instance_export_cancel,
             modpack::instances_pre_install,
             modpack::instances_list_files,
             

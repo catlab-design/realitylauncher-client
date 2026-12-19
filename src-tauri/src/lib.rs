@@ -11,6 +11,7 @@ pub mod curseforge;
 pub mod discord;
 pub mod domains;
 pub mod download;
+pub mod export;
 pub mod fs_utils;
 pub mod game_run;
 pub mod game_window;

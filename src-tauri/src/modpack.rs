@@ -49,6 +49,7 @@ pub struct MrpackIndex {
     pub game: String,
     pub version_id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     pub files: Vec<ModpackFile>,
     pub dependencies: std::collections::HashMap<String, String>,
@@ -1193,17 +1194,17 @@ struct MmcComponent {
     cached_version: Option<String>,
 }
 
-struct PrismPack {
+pub(crate) struct PrismPack {
     /// Folder holding mmc-pack.json ("" or "<folder>/").
-    root_prefix: String,
+    pub root_prefix: String,
     /// Game folder inside the zip, e.g. "minecraft/".
-    game_prefix: String,
-    name: String,
-    minecraft_version: String,
-    loader: crate::instances::LoaderType,
-    loader_version: Option<String>,
-    loader_uid: Option<String>,
-    icon_key: Option<String>,
+    pub game_prefix: String,
+    pub name: String,
+    pub minecraft_version: String,
+    pub loader: crate::instances::LoaderType,
+    pub loader_version: Option<String>,
+    pub loader_uid: Option<String>,
+    pub icon_key: Option<String>,
 }
 
 /// Skipped when copying the game folder: Prism metadata and per-machine leftovers.
@@ -1240,7 +1241,7 @@ fn ini_value(content: &str, key: &str) -> Option<String> {
     })
 }
 
-fn read_prism_pack<R: std::io::Read + std::io::Seek>(
+pub(crate) fn read_prism_pack<R: std::io::Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
     file_path: &str,
 ) -> Result<PrismPack, String> {
@@ -1670,7 +1671,7 @@ pub fn instances_list_files(
 
 
 
-fn safe_instance_path(base: &std::path::Path, rel: &str) -> Option<PathBuf> {
+pub(crate) fn safe_instance_path(base: &std::path::Path, rel: &str) -> Option<PathBuf> {
     use std::path::Component;
     let normalized = rel.replace('\\', "/");
     let mut out = base.to_path_buf();

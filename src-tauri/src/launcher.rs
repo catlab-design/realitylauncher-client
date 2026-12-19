@@ -1111,7 +1111,7 @@ async fn install_mod_loader(
 /// `loaderVersion`, or "latest"/"recommended") would put that word into the
 /// Maven URL. Resolves it to a concrete build and pins it on the instance so
 /// later launches reuse the installed loader.
-async fn resolve_loader_version(mut instance: GameInstance) -> Result<GameInstance, String> {
+pub(crate) async fn resolve_loader_version(mut instance: GameInstance) -> Result<GameInstance, String> {
     if instance.loader == LoaderType::Vanilla {
         return Ok(instance);
     }

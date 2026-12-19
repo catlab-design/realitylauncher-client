@@ -1,173 +1,93 @@
-import React, { useState, useMemo } from "react";
+import { useState } from "react";
 import { Icons } from "../../ui/Icons";
-import { useTranslation } from "../../../hooks/useTranslation";
-
-export interface FileNode {
-    name: string;
-    path: string; 
-    type: "directory" | "file";
-    size?: number;
-    children?: FileNode[];
-}
+import { formatBytes } from "../../../lib/files";
+import { leafPaths, selectionState } from "../../../lib/export";
+import type { ExportNode } from "../../../types/launcher";
 
 interface FileSelectionTreeProps {
-    data: FileNode[];
-    includedPaths: string[];
-    onChange: (paths: string[]) => void;
+    nodes: ExportNode[];
+    selected: ReadonlySet<string>;
+    onChange: (selected: Set<string>) => void;
+    disabled?: boolean;
     colors: any;
 }
 
-export function FileSelectionTree({ data, includedPaths, onChange, colors }: FileSelectionTreeProps) {
-    const { t } = useTranslation();
-
-    const getAllFilePaths = (node: FileNode): string[] => {
-        if (node.type === "file") return [node.path];
-        return node.children?.flatMap(getAllFilePaths) || [];
-    };
-
-    const getNodeState = (node: FileNode): "checked" | "unchecked" | "indeterminate" => {
-        if (node.type === "file") {
-            return includedPaths.includes(node.path) ? "checked" : "unchecked";
+export function FileSelectionTree({ nodes, selected, onChange, disabled, colors }: FileSelectionTreeProps) {
+    const toggle = (node: ExportNode) => {
+        const next = new Set(selected);
+        const add = selectionState(node, selected) === "off";
+        for (const path of leafPaths(node)) {
+            if (add) next.add(path);
+            else next.delete(path);
         }
-        
-        const children = node.children || [];
-        if (children.length === 0) return "unchecked";
-
-        const childStates = children.map(getNodeState);
-        const allChecked = childStates.every(s => s === "checked");
-        const allUnchecked = childStates.every(s => s === "unchecked");
-
-        if (allChecked) return "checked";
-        if (allUnchecked) return "unchecked";
-        return "indeterminate";
-    };
-
-    const handleToggle = (node: FileNode) => {
-        const state = getNodeState(node);
-        const allNodePaths = getAllFilePaths(node);
-        
-        
-        
-        const shouldCheck = state === "unchecked";
-
-        const newSet = new Set(includedPaths);
-        if (shouldCheck) {
-            allNodePaths.forEach(p => newSet.add(p));
-        } else {
-            allNodePaths.forEach(p => newSet.delete(p));
-        }
-        onChange(Array.from(newSet));
+        onChange(next);
     };
 
     return (
-        <div className="border rounded-lg overflow-hidden" style={{ borderColor: colors.outline + "30", backgroundColor: colors.surfaceContainer }}>
-            <div className="max-h-[300px] overflow-y-auto p-2">
-                {data.map(node => (
-                    <TreeNode
-                        key={node.path}
-                        node={node}
-                        includedPaths={includedPaths}
-                        onToggle={handleToggle}
-                        colors={colors}
-                        getNodeState={getNodeState}
-                    />
-                ))}
-            </div>
+        <div className="max-h-64 overflow-y-auto rounded-xl border p-2 custom-scrollbar" style={{ borderColor: colors.outline + "30", backgroundColor: colors.surfaceContainer }}>
+            {nodes.map((node) => (
+                <TreeNode key={node.path} node={node} selected={selected} onToggle={toggle} disabled={disabled} colors={colors} level={0} />
+            ))}
         </div>
     );
 }
 
 interface TreeNodeProps {
-    node: FileNode;
-    includedPaths: string[];
-    onToggle: (node: FileNode) => void;
+    node: ExportNode;
+    selected: ReadonlySet<string>;
+    onToggle: (node: ExportNode) => void;
+    disabled?: boolean;
     colors: any;
-    getNodeState: (node: FileNode) => "checked" | "unchecked" | "indeterminate";
-    level?: number;
+    level: number;
 }
 
-function TreeNode({ node, includedPaths, onToggle, colors, getNodeState, level = 0 }: TreeNodeProps) {
-    const [expanded, setExpanded] = useState(level < 1);
-    const state = getNodeState(node);
-    const hasChildren = node.type === "directory" && (node.children?.length || 0) > 0;
+function TreeNode({ node, selected, onToggle, disabled, colors, level }: TreeNodeProps) {
+    const [expanded, setExpanded] = useState(false);
+    const state = selectionState(node, selected);
+    const hasChildren = !!node.children?.length;
 
     return (
         <div>
-            <div 
-                className="flex items-center gap-2 py-1 px-2 rounded hover:bg-white/5 cursor-pointer select-none"
-                style={{ paddingLeft: `${(level * 16) + 8}px` }}
-                onClick={() => {
-                }}
-            >
-                <div 
-                    className={`w-4 h-4 flex items-center justify-center transition-transform ${expanded ? "rotate-90" : ""} ${hasChildren ? "cursor-pointer hover:text-white" : "opacity-0 pointer-events-none"}`}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        setExpanded(!expanded);
-                    }}
+            <div className="flex items-center gap-2 rounded px-2 py-1 hover:bg-white/5" style={{ paddingLeft: level * 16 + 8 }}>
+                <button
+                    type="button"
+                    onClick={() => setExpanded(!expanded)}
+                    aria-expanded={expanded}
+                    aria-label={node.name}
+                    className={`flex h-4 w-4 items-center justify-center transition-transform ${expanded ? "rotate-90" : ""} ${hasChildren ? "" : "invisible"}`}
                     style={{ color: colors.onSurfaceVariant }}
                 >
                     <i className="fa-solid fa-chevron-right text-[10px]" />
-                </div>
-
-                <div 
-                    className="w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer"
-                    style={{ 
-                        borderColor: state !== "unchecked" ? colors.primary : colors.outline,
-                        backgroundColor: state !== "unchecked" ? colors.primary : "transparent"
-                    }}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onToggle(node);
-                    }}
-                >
-                    {state === "checked" && <i className="fa-solid fa-check text-[10px] text-white" />}
-                    {state === "indeterminate" && <div className="w-2 h-0.5 bg-white rounded-full" />}
-                </div>
-
-                <div className="w-5 flex justify-center opacity-70" style={{ color: colors.secondary }}>
-                    {node.type === "directory" ? <Icons.Folder className="w-4 h-4" /> : <i className="fa-regular fa-file text-xs" />}
-                </div>
-
-                <span 
-                    className="text-sm truncate flex-1" 
-                    style={{ color: colors.onSurface }}
+                </button>
+                <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={state === "mixed" ? "mixed" : state === "on"}
+                    disabled={disabled}
                     onClick={() => onToggle(node)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left disabled:opacity-60"
                 >
-                    {node.name}
-                </span>
-
-                {node.size !== undefined && (
-                    <span className="text-xs opacity-50" style={{ color: colors.onSurfaceVariant }}>
-                        {formatBytes(node.size)}
+                    <span
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors"
+                        style={{
+                            borderColor: state === "off" ? colors.outline : colors.secondary,
+                            backgroundColor: state === "off" ? "transparent" : colors.secondary,
+                            color: "#1a1a1a",
+                        }}
+                    >
+                        {state === "on" && <i className="fa-solid fa-check text-[10px]" />}
+                        {state === "mixed" && <span className="h-0.5 w-2 rounded-full bg-current" />}
                     </span>
-                )}
+                    <span className="flex w-5 shrink-0 justify-center opacity-70" style={{ color: colors.secondary }}>
+                        {node.type === "directory" ? <Icons.Folder className="h-4 w-4" /> : <i className="fa-regular fa-file text-xs" />}
+                    </span>
+                    <span className="flex-1 truncate text-sm" style={{ color: colors.onSurface }}>{node.name}</span>
+                    <span className="text-xs opacity-60" style={{ color: colors.onSurfaceVariant }}>{formatBytes(node.size)}</span>
+                </button>
             </div>
-
-            {expanded && node.children && (
-                <div>
-                    {node.children.map(child => (
-                        <TreeNode
-                            key={child.path}
-                            node={child}
-                            includedPaths={includedPaths}
-                            onToggle={onToggle}
-                            colors={colors}
-                            getNodeState={getNodeState}
-                            level={level + 1}
-                        />
-                    ))}
-                </div>
-            )}
+            {expanded && node.children?.map((child) => (
+                <TreeNode key={child.path} node={child} selected={selected} onToggle={onToggle} disabled={disabled} colors={colors} level={level + 1} />
+            ))}
         </div>
     );
-}
-
-function formatBytes(bytes: number, decimals = 1) {
-    if (!+bytes) return '0 B';
-    const k = 1024;
-    const dm = decimals < 0 ? 0 : decimals;
-    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
 }

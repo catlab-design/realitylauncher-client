@@ -658,6 +658,13 @@ declare global {
       ) => () => void;
       boostSupported: (minecraftVersion: string, loader: string, loaderVersion?: string) => Promise<boolean>;
       boostPlan: (instanceId: string) => Promise<import("./types/launcher").BoostPlan>;
+      instanceExportFiles: (instanceId: string) => Promise<import("./types/launcher").ExportNode[]>;
+      browseExportPath: (name: string, format: import("./types/launcher").ExportFormat) => Promise<string | null>;
+      instanceExport: (options: import("./types/launcher").ExportOptions) => Promise<import("./types/launcher").ExportResult>;
+      instanceExportCancel: () => Promise<void>;
+      onExportProgress: (
+        callback: (data: { instanceId: string; done: number; total: number }) => void,
+      ) => () => void;
       boostInstall: (instanceId: string) => Promise<number>;
       boostRemove: (instanceId: string) => Promise<import("./types/launcher").BoostRemoveResult>;
       onBoostProgress: (

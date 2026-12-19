@@ -7,14 +7,6 @@ export type ColorTheme =
   | "orange"
   | "custom";
 
-export interface ExportOptions {
-  format: "zip" | "mrpack";
-  name: string;
-  version: string;
-  description?: string;
-  includedPaths: string[];
-}
-
 export type LauncherCloseMode = "keep-open" | "hide-reopen" | "close";
 
 export interface AuthSession {
@@ -238,4 +230,31 @@ export interface InstallProgress {
   current?: number;
   total?: number;
   percent?: number;
+}
+
+export type ExportFormat = 'mrpack' | 'zip';
+
+export interface ExportNode {
+  name: string;
+  path: string;
+  type: 'directory' | 'file';
+  size: number;
+  /** Selected when the dialog opens. */
+  ticked: boolean;
+  children?: ExportNode[];
+}
+
+export interface ExportOptions {
+  instanceId: string;
+  format: ExportFormat;
+  paths: string[];
+  destination: string;
+  name: string;
+  version: string;
+}
+
+export interface ExportResult {
+  size: number;
+  linked: number;
+  offline: boolean;
 }

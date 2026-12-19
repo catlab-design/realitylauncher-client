@@ -33,4 +33,4 @@ export { ContentTabs } from "./ContentTabs";
 export { ModsList } from "./ModsList";
 export { ContentList } from "./ContentList";
 export { FileSelectionTree } from "./FileSelectionTree";
-export type { FileNode } from "./FileSelectionTree";
+export { ExportInstanceModal } from "./ExportInstanceModal";
