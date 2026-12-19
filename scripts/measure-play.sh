@@ -37,11 +37,15 @@ done
 if [[ -z $root ]]; then
     found=()
     for comm in /proc/[0-9]*/comm; do
-        if [[ $(cat "$comm" 2>/dev/null || true) == ml-tauri-poc ]]; then
-            pid=${comm#/proc/}
-            found+=("${pid%/comm}")
-        fi
+        # Built from source, or installed (the kernel cuts names to 15 characters).
+        case "$(cat "$comm" 2>/dev/null || true)" in
+            ml-tauri-poc | reality-launche*)
+                pid=${comm#/proc/}
+                found+=("${pid%/comm}")
+                ;;
+        esac
     done
+    ((${#found[@]} > 0)) || die "the launcher is not running; open it and start the game first, or use --pid"
     ((${#found[@]} == 1)) || die "expected one running launcher, found ${#found[@]}${found[*]:+ (PIDs ${found[*]})}; use --pid"
     root=${found[0]}
 fi
