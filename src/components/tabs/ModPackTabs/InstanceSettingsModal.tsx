@@ -9,6 +9,8 @@ import { Portal } from "../../ui/Portal";
 import { useMotionPreset } from "../../../lib/motion";
 import { SettingsSection, SettingsRow, Toggle, fieldClass, fieldStyle, buttonClass, buttonStyle } from "../settingsTabs/SettingsUI";
 import { KeybindBackupsSection } from "./KeybindBackupsSection";
+import { BoostSection } from "./BoostSection";
+import { boostErrorKey, errorText } from "../../../lib/boost";
 import { RamSlider, RamPresetChips, RAM_PRESETS, formatRam } from "../settingsTabs/RamSlider";
 import { recommendedRamFor } from "../../../lib/ramAdvice";
 import { cachedMaxRam, cachedSystemRam } from "../../../api";
@@ -136,11 +138,23 @@ export function InstanceSettingsModal({
         }
     };
 
+    // The set was picked for the old version, so it goes before the change is saved.
+    const removeBoostSet = async () => {
+        const plan = await window.api?.boostPlan(instance.id);
+        if (!plan?.installedCount) return;
+        const { kept } = await window.api!.boostRemove(instance.id);
+        toast(t('boost_removed_version_change'));
+        if (kept.length > 0) toast(t('boost_kept', { files: kept.join(", ") }));
+    };
+
     const handleSaveInstallation = async () => {
         if (!hasInstallationChanges) return;
 
         setIsSavingInstallation(true);
         try {
+            if (editedLoader !== instance.loader || editedVersion !== instance.minecraftVersion) {
+                await removeBoostSet();
+            }
             onUpdate(instance.id, {
                 loader: editedLoader,
                 loaderVersion: editedLoader === "vanilla" ? undefined : editedLoaderVersion,
@@ -148,7 +162,8 @@ export function InstanceSettingsModal({
             });
             toast.success(t('settings_saved_success'));
         } catch (error) {
-            toast.error(t('save_failed'));
+            const key = boostErrorKey(error);
+            toast.error(key ? t(key) : `${t('save_failed')}: ${errorText(error)}`);
         } finally {
             setIsSavingInstallation(false);
         }
@@ -502,6 +517,7 @@ export function InstanceSettingsModal({
                                     </div>
                                     {!instance.cloudId ? (
                                         <>
+                                            <BoostSection instance={instance} colors={colors} language={language} />
                                             <div>
                                                 <h4 className="font-medium mb-3" style={{ color: colors.onSurface }}>{t('platform')}</h4>
                                                 <div className="flex flex-wrap gap-2">

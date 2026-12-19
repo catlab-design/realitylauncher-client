@@ -203,6 +203,37 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
         fetchVersions();
     }, [loader, minecraftVersion]);
 
+    const [boostAvailable, setBoostAvailable] = useState(false);
+    const [wantsBoost, setWantsBoost] = useState(false);
+    const [boostProgress, setBoostProgress] = useState<{ done: number; total: number } | null>(null);
+
+    useEffect(() => {
+        let current = true;
+        const show = (available: boolean) => {
+            if (!current) return;
+            setBoostAvailable(available);
+            if (!available) setWantsBoost(false);
+        };
+        if (loader === "vanilla" || !minecraftVersion) {
+            show(false);
+        } else {
+            window.api?.boostSupported(minecraftVersion, loader, loaderVersion).then(show, () => show(false));
+        }
+        return () => { current = false; };
+    }, [loader, minecraftVersion, loaderVersion]);
+
+    const installBoost = async (instanceId: string) => {
+        const off = window.api?.onBoostProgress((d) => { if (d.instanceId === instanceId) setBoostProgress(d); });
+        try {
+            await window.api?.boostInstall(instanceId);
+        } catch (error) {
+            console.error("[CreateInstance] Boost install failed:", error);
+            toast.error(t('boost_create_failed'), { duration: 8000 });
+        } finally {
+            off?.();
+        }
+    };
+
     useEffect(() => {
         loadGameVersions();
     }, []);
@@ -240,6 +271,7 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
             });
 
             toast.success(t('instance_created_success'));
+            if (wantsBoost && created?.id) await installBoost(created.id);
             onCreated(created?.id);
         } catch (error: any) {
             const msg = error?.message || error?.toString?.() || "";
@@ -424,6 +456,23 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
                                     />
                                 </div>
                             </div>
+
+                            {boostAvailable && (
+                                <label className="flex items-center gap-3.5 p-4 rounded-xl cursor-pointer select-none" style={{ backgroundColor: colors.surfaceContainerHighest }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={wantsBoost}
+                                        disabled={isLoading}
+                                        onChange={(e) => { handleSound(); setWantsBoost(e.target.checked); }}
+                                        className="w-4.5 h-4.5 shrink-0"
+                                        style={{ accentColor: colors.secondary }}
+                                    />
+                                    <span>
+                                        <span className="block text-[15px] font-semibold" style={{ color: colors.onSurface }}>{t('boost_title')}</span>
+                                        <span className="block text-[13px]" style={{ color: colors.onSurfaceVariant }}>{t('boost_desc')}</span>
+                                    </span>
+                                </label>
+                            )}
                         </div>
 
                         <div className="flex items-center justify-between gap-4 px-9 py-6 mt-4">
@@ -446,7 +495,7 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
                                     {isLoading ? (
                                         <>
                                             <Icons.Spinner className="w-4.5 h-4.5 animate-spin" />
-                                            {t('creating_dot')}
+                                            {boostProgress ? t('boost_installing', boostProgress) : t('creating_dot')}
                                         </>
                                     ) : (
                                         <>

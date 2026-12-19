@@ -44,7 +44,6 @@ pub struct CatalogMod {
     pub version_id: String,
     pub file_name: String,
     pub url: String,
-    pub size: u64,
     pub sha512: String,
     /// Mod ID to `*`, `<X` or `<=X`: versions the jar itself refuses to run with.
     pub conflicts: BTreeMap<String, String>,
@@ -763,7 +762,6 @@ mod tests {
                         && m.file_name.ends_with(".jar")
                 );
                 assert!(m.sha512.len() == 128 && m.sha512.chars().all(|c| c.is_ascii_hexdigit()));
-                assert!(m.size > 0);
             }
         }
     }
@@ -968,7 +966,6 @@ mod tests {
             version_id: format!("{id}-version"),
             file_name: format!("{id}.jar"),
             url: format!("https://cdn.modrinth.com/data/{id}"),
-            size: id.len() as u64,
             sha512: sha512_hex(id.as_bytes()),
             conflicts: BTreeMap::new(),
         };
