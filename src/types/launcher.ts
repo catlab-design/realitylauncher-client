@@ -158,7 +158,8 @@ export type BoostBlockReason =
   | { code: 'unsupported' | 'server-pack' | 'game-running' }
   | { code: 'loader-too-old'; needs: string }
   | { code: 'conflict'; name: string; rule: string }
-  | { code: 'rejected-by'; name: string; modName: string };
+  | { code: 'rejected-by'; name: string; modName: string }
+  | { code: 'version-unknown'; name: string };
 
 export interface BoostMod {
   id: string;

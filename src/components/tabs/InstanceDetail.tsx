@@ -45,7 +45,7 @@ interface InstanceDetailProps {
     onOpenFolder: (id: string) => void;
     onDelete: (id: string) => void;
     onDuplicate: (id: string) => void;
-    onUpdate: (id: string, updates: Partial<GameInstance>) => void;
+    onUpdate: (id: string, updates: Partial<GameInstance>) => Promise<boolean>;
     onViewLogs: (id: string) => void;
     onRepair?: (id: string) => void;
     launchingId: string | null;

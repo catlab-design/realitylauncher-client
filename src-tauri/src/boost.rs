@@ -107,6 +107,8 @@ pub enum BlockReason {
     Conflict { name: String, rule: String },
     /// The player's mod `name` refuses the version of `mod_name` in the set.
     RejectedBy { name: String, mod_name: String },
+    /// The version of the player's mod `name` cannot be compared with a rule.
+    VersionUnknown { name: String },
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -540,7 +542,15 @@ fn find_conflict(
     let rejected_by_set = adding().flat_map(|m| &m.conflicts).find_map(|(id, rule)| {
         enabled()
             .find(|jar| jar.ids.contains(id) && conflicts_with(jar.version.as_deref(), rule))
-            .map(|jar| conflict(jar, rule))
+            .map(|jar| {
+                if rule == "*" || jar.version.as_deref().is_some_and(|v| parse_version(v).is_some()) {
+                    conflict(jar, rule)
+                } else {
+                    BlockReason::VersionUnknown {
+                        name: jar.name.clone(),
+                    }
+                }
+            })
     });
     rejected_by_set.or_else(|| {
         adding().find_map(|m| {
@@ -679,7 +689,7 @@ where
 
     let result = match fetch(items).await {
         Ok(()) if !may_write() => Err("game-running".to_string()),
-        Ok(()) => move_into_mods(instance_dir, row, &wanted),
+        Ok(()) => move_into_mods(instance_dir, row, &wanted, |from, to| std::fs::rename(from, to)),
         Err(e) => Err(e),
     };
     let _ = std::fs::remove_dir_all(&staging);
@@ -690,6 +700,7 @@ fn move_into_mods(
     instance_dir: &Path,
     row: &CatalogRow,
     wanted: &[&CatalogMod],
+    rename: impl Fn(&Path, &Path) -> std::io::Result<()>,
 ) -> Result<(), String> {
     let staging = staging_dir(instance_dir);
     let mods = instance_dir.join("mods");
@@ -722,9 +733,14 @@ fn move_into_mods(
     )?;
 
     for (done, m) in wanted.iter().enumerate() {
-        if let Err(e) = std::fs::rename(staging.join(&m.file_name), mods.join(&m.file_name)) {
-            for moved in &wanted[..done] {
-                let _ = std::fs::remove_file(mods.join(&moved.file_name));
+        if let Err(e) = rename(&staging.join(&m.file_name), &mods.join(&m.file_name)) {
+            let left = wanted[..done]
+                .iter()
+                .filter(|moved| std::fs::remove_file(mods.join(&moved.file_name)).is_err())
+                .count();
+            // Files that could not be taken back stay recorded, so Remove still finds them.
+            if left > 0 {
+                return Err("partly-installed".into());
             }
             let _ = std::fs::remove_file(record_path(instance_dir));
             return Err(e.to_string());
@@ -863,31 +879,34 @@ pub fn before_version_change(
     loader: &LoaderType,
     loader_version: Option<&str>,
 ) -> Result<(), String> {
-    let dir = get_instance_dir(&instance.id);
     let old = (
         instance.minecraft_version.as_str(),
         loader_name(&instance.loader),
     );
     let new = (minecraft, loader_name(loader));
-    if old == new && loader_version == instance.loader_version.as_deref() {
-        return Ok(());
-    }
-    if fits_after_change(catalog(), old, new, loader_version) {
+    let unchanged = old == new && loader_version == instance.loader_version.as_deref();
+    if unchanged || fits_after_change(catalog(), old, new, loader_version) {
         return Ok(());
     }
     let _claim = claim()?;
-    if installed_count(&dir) == 0 {
-        return Ok(());
+    let result = remove_unfit_set(&get_instance_dir(&instance.id), || is_running(&instance.id))?;
+    if result.removed > 0 {
+        println!(
+            "[Boost] Version of {} changed: removed {} mods, kept {:?}",
+            instance.id, result.removed, result.kept
+        );
     }
-    if is_running(&instance.id) {
+    Ok(())
+}
+
+fn remove_unfit_set(dir: &Path, running: impl Fn() -> bool) -> Result<RemoveResult, String> {
+    if installed_count(dir) == 0 {
+        return Ok(RemoveResult::default());
+    }
+    if running() {
         return Err("game-running".into());
     }
-    let result = remove_set(&dir)?;
-    println!(
-        "[Boost] Version of {} changed: removed {} mods, kept {:?}",
-        instance.id, result.removed, result.kept
-    );
-    Ok(())
+    remove_set(dir)
 }
 
 #[tauri::command]
@@ -1516,5 +1535,80 @@ mod tests {
         assert!(fits(Some("21.1.300")));
         assert!(fits(Some("recommended")));
         assert!(fits(None));
+    }
+
+    #[test]
+    fn an_unreadable_version_is_not_reported_as_outdated() {
+        for version in ["${version}", "nightly"] {
+            let instance = TempInstance::new();
+            instance.fabric("iris.jar", "iris", version);
+            assert_eq!(
+                instance.plan("fabric", "1.21.1").blocked,
+                Some(BlockReason::VersionUnknown {
+                    name: "iris mod".into()
+                }),
+                "{version}"
+            );
+        }
+    }
+
+    /// Stages the small set and moves it with a rename that fails on the second file.
+    fn fail_second_move(instance: &TempInstance, on_failure: impl Fn(&Path)) -> Result<(), String> {
+        let row = small_row();
+        let staging = staging_dir(&instance.0);
+        std::fs::create_dir_all(&staging).unwrap();
+        for m in &row.mods {
+            std::fs::write(staging.join(&m.file_name), &m.id).unwrap();
+        }
+        let wanted: Vec<&CatalogMod> = row.mods.iter().collect();
+        move_into_mods(&instance.0, &row, &wanted, |from, to| {
+            if to.ends_with("beta.jar") {
+                on_failure(&instance.0);
+                return Err(std::io::Error::other("locked"));
+            }
+            std::fs::rename(from, to)
+        })
+    }
+
+    #[test]
+    fn a_failed_move_is_rolled_back() {
+        let instance = TempInstance::new();
+        assert_eq!(fail_second_move(&instance, |_| {}), Err("locked".into()));
+        assert!(instance.mod_files().is_empty());
+        assert!(!record_path(&instance.0).exists());
+    }
+
+    #[test]
+    fn a_failed_rollback_keeps_the_record_so_the_set_can_be_removed() {
+        let instance = TempInstance::new();
+        let parked = instance.0.join("parked.jar");
+        // A folder in the file's place makes the delete fail on every system.
+        let result = fail_second_move(&instance, |dir| {
+            let moved = dir.join("mods/alpha.jar");
+            std::fs::rename(&moved, dir.join("parked.jar")).unwrap();
+            std::fs::create_dir(&moved).unwrap();
+        });
+        assert_eq!(result, Err("partly-installed".into()));
+        std::fs::remove_dir(instance.0.join("mods/alpha.jar")).unwrap();
+        std::fs::rename(&parked, instance.0.join("mods/alpha.jar")).unwrap();
+        assert_eq!(remove_set(&instance.0).unwrap().removed, 1);
+        assert!(instance.mod_files().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_unfit_set_goes_unless_the_game_runs() {
+        let instance = TempInstance::new();
+        instance.install().await.unwrap();
+        let running = remove_unfit_set(&instance.0, || true);
+        assert_eq!(running.unwrap_err(), "game-running");
+        assert_eq!(instance.mod_files().len(), 2);
+        assert_eq!(remove_unfit_set(&instance.0, || false).unwrap().removed, 2);
+        assert!(instance.mod_files().is_empty());
+    }
+
+    #[test]
+    fn a_running_game_without_a_set_does_not_block_a_version_change() {
+        let instance = TempInstance::new();
+        assert!(remove_unfit_set(&instance.0, || true).is_ok());
     }
 }

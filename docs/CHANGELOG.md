@@ -5,6 +5,7 @@
 
 ### Fixed
 - A download whose server stops sending data is now retried after 30 seconds without any, and reported if it keeps failing, instead of waiting forever.
+- "Settings saved" no longer appears before an instance change is really saved; if saving fails, the page goes back to the saved values and says why.
 
 ## [5.4.13] — 2026-12-19
 

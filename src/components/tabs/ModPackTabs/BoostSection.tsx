@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { Icons } from "../../ui/Icons";
 import { playClick } from "../../../lib/sounds";
 import { useTranslation } from "../../../hooks/useTranslation";
-import { boostBlockText, boostErrorKey, boostView, errorText } from "../../../lib/boost";
+import { boostBlockText, boostErrorText, boostView, errorText } from "../../../lib/boost";
 import type { BoostPlan, GameInstance } from "../../../types/launcher";
 
 interface BoostSectionProps {
@@ -67,8 +67,8 @@ export function BoostSection({ instance, colors, language }: BoostSectionProps) 
             await action();
         } catch (e) {
             console.error("[Boost]", e);
-            const key = boostErrorKey(e);
-            toast.error(key ? t(key) : fallback(e));
+            const known = boostErrorText(e);
+            toast.error(known ? t(...known) : fallback(e));
         } finally {
             setProgress(null);
             setConfirming(false);
@@ -80,7 +80,7 @@ export function BoostSection({ instance, colors, language }: BoostSectionProps) 
     const install = () => change(async () => {
         const count = await window.api!.boostInstall(id);
         toast.success(t("boost_installed", { count }));
-    }, () => t("boost_install_failed"));
+    }, (e) => `${t("boost_install_failed")} (${errorText(e)})`);
 
     const remove = () => change(async () => {
         const { kept } = await window.api!.boostRemove(id);

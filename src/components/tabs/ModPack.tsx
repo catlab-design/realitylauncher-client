@@ -1226,10 +1226,8 @@ export function ModPack({
                             colors={colors}
                             config={config}
                             onClose={() => setShowCreateModal(false)}
-                            onCreated={() => {
-                                setShowCreateModal(false);
-                                loadInstances();
-                            }}
+                            onInstanceAdded={loadInstances}
+                            onCreated={() => setShowCreateModal(false)}
                             language={language}
                         />
                     )}

@@ -10,7 +10,7 @@ import { useMotionPreset } from "../../../lib/motion";
 import { SettingsSection, SettingsRow, Toggle, fieldClass, fieldStyle, buttonClass, buttonStyle } from "../settingsTabs/SettingsUI";
 import { KeybindBackupsSection } from "./KeybindBackupsSection";
 import { BoostSection } from "./BoostSection";
-import { boostErrorKey, errorText } from "../../../lib/boost";
+import { boostErrorText, errorText } from "../../../lib/boost";
 import { RamSlider, RamPresetChips, RAM_PRESETS, formatRam } from "../settingsTabs/RamSlider";
 import { recommendedRamFor } from "../../../lib/ramAdvice";
 import { cachedMaxRam, cachedSystemRam } from "../../../api";
@@ -26,7 +26,7 @@ export interface InstanceSettingsModalProps {
     colors: any;
     instance: GameInstance;
     onClose: () => void;
-    onUpdate: (id: string, updates: Partial<GameInstance>) => void;
+    onUpdate: (id: string, updates: Partial<GameInstance>) => Promise<boolean>;
     onDelete: (id: string) => void;
     onDuplicate: (id: string) => void;
     language: "th" | "en";
@@ -155,29 +155,28 @@ export function InstanceSettingsModal({
         setIsSavingInstallation(true);
         try {
             await removeBoostSet();
-            onUpdate(instance.id, {
+            const saved = await onUpdate(instance.id, {
                 loader: editedLoader,
                 loaderVersion: editedLoader === "vanilla" ? undefined : editedLoaderVersion,
                 minecraftVersion: editedVersion,
             });
-            toast.success(t('settings_saved_success'));
+            if (saved) toast.success(t('settings_saved_success'));
         } catch (error) {
-            const key = boostErrorKey(error);
-            toast.error(key ? t(key) : `${t('save_failed')}: ${errorText(error)}`);
+            const known = boostErrorText(error);
+            toast.error(known ? t(...known) : `${t('save_failed')}: ${errorText(error)}`);
         } finally {
             setIsSavingInstallation(false);
         }
     };
 
-    const handleSaveJava = () => {
+    const handleSaveJava = async () => {
         const updates: Partial<GameInstance> = {};
         if (editedJavaPath !== (instance.javaPath || "")) updates.javaPath = editedJavaPath;
         if (editedRam !== (instance.ramMB || config.ramMB)) updates.ramMB = editedRam;
         if (editedJavaArgs !== (instance.javaArguments || instance.javaArguments === "" ? instance.javaArguments : config.javaArguments)) updates.javaArguments = editedJavaArgs;
 
         if (Object.keys(updates).length > 0) {
-            onUpdate(instance.id, updates);
-            toast.success(t('settings_saved_success'));
+            if (await onUpdate(instance.id, updates)) toast.success(t('settings_saved_success'));
         }
     };
 
@@ -192,10 +191,9 @@ export function InstanceSettingsModal({
         ? gameVersions
         : gameVersions.filter((v) => v.version_type === "release");
 
-    const handleSaveName = () => {
+    const handleSaveName = async () => {
         if (editedName.trim() && editedName !== instance.name) {
-            onUpdate(instance.id, { name: editedName.trim() });
-            toast.success(t('name_saved_success'));
+            if (await onUpdate(instance.id, { name: editedName.trim() })) toast.success(t('name_saved_success'));
         }
     };
 

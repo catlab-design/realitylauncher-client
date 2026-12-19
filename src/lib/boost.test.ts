@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { boostBlockText, boostErrorKey, boostView } from "./boost";
+import { boostBlockText, boostErrorText, boostView } from "./boost";
 import { enTranslations } from "../i18n/translations-en";
 import { thTranslations } from "../i18n/translations-th";
 import type { BoostPlan } from "../types/launcher";
@@ -48,14 +48,17 @@ describe("boostBlockText", () => {
         expect(boostBlockText({ code: "game-running" })[0]).toBe("boost_game_running");
         expect(boostBlockText({ code: "rejected-by", name: "Addon", modName: "Sodium" }))
             .toEqual(["boost_rejected", { name: "Addon", mod: "Sodium" }]);
+        expect(boostBlockText({ code: "version-unknown", name: "Iris" })).toEqual(["boost_version_unknown", { name: "Iris" }]);
         expect(boostBlockText({ code: "unsupported" })[0]).toBe("boost_unsupported");
     });
 });
 
-test("known errors get their own message", () => {
-    expect(boostErrorKey("game-running")).toBe("boost_game_running");
-    expect(boostErrorKey(new Error("busy"))).toBe("boost_busy");
-    expect(boostErrorKey("sodium.jar: offline")).toBeNull();
+test("errors say what went wrong", () => {
+    expect(boostErrorText("game-running")).toEqual(["boost_game_running"]);
+    expect(boostErrorText(new Error("busy"))).toEqual(["boost_busy"]);
+    expect(boostErrorText("partly-installed")).toEqual(["boost_partly_installed"]);
+    expect(boostErrorText("file-exists: sodium.jar")).toEqual(["boost_file_exists", { file: "sodium.jar" }]);
+    expect(boostErrorText("sodium.jar: offline")).toBeNull();
 });
 
 test("both languages have the same boost texts and parameters", () => {

@@ -1,6 +1,8 @@
 import type { TranslationKey } from "../i18n/translations";
 import type { BoostBlockReason, BoostPlan } from "../types/launcher";
 
+type BoostText = [TranslationKey, Record<string, string>?];
+
 export type BoostView = "installed" | "blocked" | "complete" | "available";
 
 /** An installed set wins over any block, so it can always be removed. */
@@ -10,7 +12,7 @@ export function boostView(plan: BoostPlan): BoostView {
     return plan.mods.some((m) => m.state === "add") ? "available" : "complete";
 }
 
-export function boostBlockText(reason: BoostBlockReason): [TranslationKey, Record<string, string>?] {
+export function boostBlockText(reason: BoostBlockReason): BoostText {
     switch (reason.code) {
         case "game-running":
             return ["boost_game_running"];
@@ -24,6 +26,8 @@ export function boostBlockText(reason: BoostBlockReason): [TranslationKey, Recor
         }
         case "rejected-by":
             return ["boost_rejected", { name: reason.name, mod: reason.modName }];
+        case "version-unknown":
+            return ["boost_version_unknown", { name: reason.name }];
         default:
             return ["boost_unsupported"];
     }
@@ -33,12 +37,17 @@ export function errorText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-export function boostErrorKey(error: unknown): TranslationKey | null {
-    switch (errorText(error)) {
+/** What an install, removal or version change error means, if it is a known one. */
+export function boostErrorText(error: unknown): BoostText | null {
+    const text = errorText(error);
+    if (text.startsWith("file-exists: ")) return ["boost_file_exists", { file: text.slice("file-exists: ".length) }];
+    switch (text) {
         case "game-running":
-            return "boost_game_running";
+            return ["boost_game_running"];
         case "busy":
-            return "boost_busy";
+            return ["boost_busy"];
+        case "partly-installed":
+            return ["boost_partly_installed"];
         default:
             return null;
     }

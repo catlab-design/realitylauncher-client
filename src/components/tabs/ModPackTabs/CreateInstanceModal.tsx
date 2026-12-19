@@ -8,6 +8,7 @@ import forgeIcon from "../../../assets/forge.svg";
 import neoforgeIcon from "../../../assets/neoforge.svg";
 import quiltIcon from "../../../assets/quilt.svg";
 
+import { boostErrorText, errorText } from "../../../lib/boost";
 import { playClick } from "../../../lib/sounds";
 import { useTranslation } from "../../../hooks/useTranslation";
 import type { LauncherConfig } from "../../../types/launcher";
@@ -18,6 +19,8 @@ export interface CreateInstanceModalProps {
     colors: any;
     config?: LauncherConfig;
     onClose: () => void;
+    /** The instance exists; its mods may still be installing. */
+    onInstanceAdded: () => void;
     onCreated: (instanceId?: string) => void;
     language: "th" | "en";
 }
@@ -136,7 +139,7 @@ function ScrollableSelect({ value, onChange, options, disabled, colors, placehol
 
 // NOTE: LOADER_INFO uses translations, so build inside component using `t()`
 
-export function CreateInstanceModal({ colors, config, onClose, onCreated, language }: CreateInstanceModalProps) {
+export function CreateInstanceModal({ colors, config, onClose, onInstanceAdded, onCreated, language }: CreateInstanceModalProps) {
     const { t } = useTranslation(language);
     const m = useMotionPreset();
     const [name, setName] = useState("");
@@ -150,7 +153,9 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
         if (config?.clickSoundEnabled) playClick();
     };
 
+    const closed = useRef(false);
     const handleClose = () => {
+        closed.current = true;
         if (config?.clickSoundEnabled) playClick();
         onClose();
     };
@@ -228,7 +233,8 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
             await window.api?.boostInstall(instanceId);
         } catch (error) {
             console.error("[CreateInstance] Boost install failed:", error);
-            toast.error(t('boost_create_failed'), { duration: 8000 });
+            const known = boostErrorText(error);
+            toast.error(`${t('boost_create_failed')} (${known ? t(...known) : errorText(error)})`, { duration: 8000 });
         } finally {
             off?.();
         }
@@ -271,8 +277,9 @@ export function CreateInstanceModal({ colors, config, onClose, onCreated, langua
             });
 
             toast.success(t('instance_created_success'));
+            onInstanceAdded();
             if (wantsBoost && created?.id) await installBoost(created.id);
-            onCreated(created?.id);
+            if (!closed.current) onCreated(created?.id);
         } catch (error: any) {
             const msg = error?.message || error?.toString?.() || "";
             toast.error(msg ? `${t('error_occurred')}: ${msg}` : t('error_occurred'));

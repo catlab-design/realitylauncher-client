@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import toast from "react-hot-toast";
+import { boostErrorText } from "../lib/boost";
 import type { GameInstance, Server, AuthSession } from "../types/launcher";
 
 let _instancesCache: GameInstance[] | null = null;
@@ -231,7 +232,18 @@ export function useInstances({ session, t, isActive, selectedInstance, setSelect
         }
     };
 
-    const handleUpdate = async (id: string, updates: Partial<GameInstance>) => {
+    /** Shows the change at once; resolves to whether it was saved, and undoes it if not. */
+    const handleUpdate = async (id: string, updates: Partial<GameInstance>): Promise<boolean> => {
+        const undo = async (message: string) => {
+            const freshInstances = await window.api?.instancesList?.();
+            if (freshInstances) {
+                setInstances(freshInstances);
+                const saved = freshInstances.find((inst: GameInstance) => inst.id === id);
+                if (saved && selectedInstance?.id === id) setSelectedInstance?.(saved);
+            }
+            toast.error(message);
+            return false;
+        };
         setInstances(prev => prev.map(inst =>
             inst.id === id ? { ...inst, ...updates } : inst
         ));
@@ -243,15 +255,12 @@ export function useInstances({ session, t, isActive, selectedInstance, setSelect
             if (success) {
                 setInstances(prev => prev.map(inst => inst.id === id ? success : inst));
                 if (selectedInstance?.id === id && setSelectedInstance) (setSelectedInstance as any)(success);
-            } else {
-                const freshInstances = await window.api?.instancesList?.();
-                if (freshInstances) setInstances(freshInstances);
-                toast.error(t('save_failed'));
+                return true;
             }
+            return await undo(t('save_failed'));
         } catch (error) {
-            const freshInstances = await window.api?.instancesList?.();
-            if (freshInstances) setInstances(freshInstances);
-            toast.error(t('save_failed'));
+            const known = boostErrorText(error);
+            return await undo(known ? t(...known) : t('save_failed'));
         }
     };
 
