@@ -26,6 +26,25 @@ where
         .map_err(|e| format!("HTTP_STATUS:0 Read error: {e}"))
 }
 
+/// Ends the stream with an error once it carried more than `max` bytes.
+fn limited<S, B, E>(stream: S, max: Option<u64>) -> impl futures_util::Stream<Item = Result<B, String>>
+where
+    S: futures_util::Stream<Item = Result<B, E>>,
+    B: AsRef<[u8]>,
+    E: std::fmt::Display,
+{
+    use futures_util::StreamExt;
+    let mut seen = 0;
+    stream.map(move |chunk| {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        seen += chunk.as_ref().len() as u64;
+        match max {
+            Some(max) if seen > max => Err(format!("larger than the expected {max} bytes")),
+            _ => Ok(chunk),
+        }
+    })
+}
+
 /// Configuration for batch downloads.
 #[derive(Debug, Clone)]
 pub struct DownloadConfig {
@@ -52,6 +71,8 @@ pub struct DownloadItem {
     pub expected_sha1: Option<String>,
     pub hashes: std::collections::HashMap<String, String>,
     pub label: String,
+    /// Give up once the server has sent more than this.
+    pub max_size: Option<u64>,
 }
 
 impl DownloadItem {
@@ -66,6 +87,7 @@ impl DownloadItem {
             expected_sha1: None,
             hashes: std::collections::HashMap::new(),
             label,
+            max_size: None,
         }
     }
 
@@ -351,7 +373,7 @@ async fn download_file_once(
 
     let mut file =
         std::fs::File::create(&tmp_path).map_err(|e| format!("Create error: {e}"))?;
-    let mut stream = resp.bytes_stream();
+    let mut stream = limited(resp.bytes_stream(), item.max_size);
     let mut size: u64 = 0;
 
     match hash_info {
@@ -607,3 +629,18 @@ mod tests {
 }
 
 
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+    use futures_util::StreamExt;
+
+    #[tokio::test]
+    async fn a_download_ends_at_its_expected_size() {
+        let chunks = || futures_util::stream::iter([Ok::<_, String>(vec![0u8; 4]), Ok(vec![0u8; 4])]);
+        let count = |results: Vec<Result<Vec<u8>, String>>| results.iter().filter(|r| r.is_ok()).count();
+        assert_eq!(count(limited(chunks(), Some(8)).collect().await), 2);
+        assert_eq!(count(limited(chunks(), None).collect().await), 2);
+        assert_eq!(count(limited(chunks(), Some(7)).collect().await), 1);
+    }
+}

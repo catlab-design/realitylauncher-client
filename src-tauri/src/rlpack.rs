@@ -3,7 +3,7 @@
 use crate::export::{never_exported, Entries, Link, PackInfo, Source};
 use crate::instances::{get_instance_dir, GameInstance, LoaderType};
 use crate::modpack::{
-    emit_progress, emit_progress_counted, safe_instance_path, ModpackInstallResult, CANCELLED_SENTINEL,
+    emit_progress, emit_progress_counted, safe_instance_path, win32_name, ModpackInstallResult, CANCELLED_SENTINEL,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
@@ -158,6 +158,9 @@ pub(crate) fn entries(
         files: listed,
     };
     let manifest = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+    if manifest.len() as u64 > MAX_INLINE {
+        return Err("Too many files for one pack".into());
+    }
     entries.insert(0, (MANIFEST.into(), Source::Bytes(manifest)));
     Ok((entries, linked))
 }
@@ -188,7 +191,7 @@ pub(crate) fn read_manifest<R: Read + Seek>(archive: &mut zip::ZipArchive<R>) ->
 /// Where a file of the pack goes. `None` for paths outside the instance and for launcher and account files.
 fn target_of(instance_dir: &Path, rel: &str) -> Option<PathBuf> {
     let rel = rel.replace('\\', "/");
-    if never_exported(&rel) {
+    if never_exported(&win32_name(&rel)) {
         return None;
     }
     safe_instance_path(instance_dir, &rel)
@@ -267,6 +270,7 @@ fn unpack_files<R: Read + Seek>(
                 Some(url) => {
                     let mut item = crate::download::DownloadItem::new(url.clone(), target).with_label(label);
                     item.hashes.insert("sha512".into(), file.sha512.clone());
+                    item.max_size = Some(file.size);
                     result.downloads.push(item);
                 }
                 None => {
@@ -532,6 +536,7 @@ mod tests {
         assert_eq!(result.downloads[0].url, url);
         assert_eq!(result.downloads[0].dest, dir.join("mods/linked.jar"));
         assert_eq!(result.downloads[0].hashes["sha512"], sha("linked"));
+        assert_eq!(result.downloads[0].max_size, Some(6));
 
         let banner = read_banner(&mut archive, manifest.banner.as_deref().unwrap());
         assert_eq!(
@@ -566,6 +571,7 @@ mod tests {
                 ("files/../outside.txt", "o"),
                 ("files/instance.json", "{}"),
                 ("files/config/ias.json", "{}"),
+                ("files/config/ias.json.", "{}"),
                 ("files/config/ok.txt", "ok"),
             ],
         );
@@ -577,12 +583,13 @@ mod tests {
             packed("../outside.txt", "o"),
             packed("instance.json", "{}"),
             packed("config\\ias.json", "{}"),
+            packed("config/ias.json.", "{}"),
             packed("mods/nowhere.jar", "n"),
             packed("config/ok.txt", "ok"),
         ];
         let dir = temp.0.join("out");
         let result = unpack_files(&mut archive, &files, &dir, &AtomicBool::new(false), |_| {}).unwrap();
-        assert_eq!(result.failed.len(), 6, "{:?}", result.failed);
+        assert_eq!(result.failed.len(), 7, "{:?}", result.failed);
         assert_eq!(std::fs::read_to_string(dir.join("config/ok.txt")).unwrap(), "ok");
         for gone in ["mods/bad.jar", "config/long.txt", "../outside.txt", "instance.json", "config/ias.json"] {
             assert!(!dir.join(gone).exists(), "{gone} was written");

@@ -1686,8 +1686,30 @@ pub fn instances_list_files(
 
 
 
+/// The name Windows opens for `rel`: it drops a stream suffix and trailing dots and spaces.
+pub(crate) fn win32_name(rel: &str) -> String {
+    let plain = |part: &str| match part {
+        "." | ".." => part.to_string(),
+        _ => part.split(':').next().unwrap_or_default().trim_end_matches(['.', ' ']).to_string(),
+    };
+    rel.replace('\\', "/").split('/').map(plain).collect::<Vec<_>>().join("/")
+}
+
+/// `instance.json` (also by its short name) holds the Java path and arguments
+/// the next launch runs with, so no pack may bring its own.
+fn is_instance_file(rel: &str) -> bool {
+    let name = win32_name(rel).to_lowercase();
+    let mut parts = name.split('/').filter(|part| !part.is_empty() && *part != ".");
+    let top = parts.next().unwrap_or_default();
+    parts.next().is_none() && (top == "instance.json" || top.starts_with("instan~"))
+}
+
+/// Where a pack's file goes. `None` outside the instance and for `instance.json`.
 pub(crate) fn safe_instance_path(base: &std::path::Path, rel: &str) -> Option<PathBuf> {
     use std::path::Component;
+    if is_instance_file(rel) {
+        return None;
+    }
     let normalized = rel.replace('\\', "/");
     let mut out = base.to_path_buf();
     for comp in std::path::Path::new(&normalized).components() {
@@ -1742,9 +1764,18 @@ fn extract_entry<T: std::io::Read + std::io::Seek>(
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let mut out = fs::File::create(crate::cloud::honor_disabled(path)).map_err(|e| e.to_string())?;
-    std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
-    Ok(())
+    // A damaged entry fails halfway; the file already there must survive that.
+    let target = crate::cloud::honor_disabled(path);
+    let mut part = target.clone().into_os_string();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let result = fs::File::create(&part)
+        .and_then(|mut out| std::io::copy(&mut entry, &mut out))
+        .and_then(|_| fs::rename(&part, &target));
+    if result.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    result.map_err(|e| e.to_string())
 }
 
 async fn fetch_and_set_assets(instance_id: &str, source: &str, project_id: &str) {
@@ -1990,5 +2021,48 @@ mod prism_tests {
         let mut a = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
         let pack = read_prism_pack(&mut a, &path).unwrap();
         println!("{} | {} | {:?} {:?} | {} | icon {:?}", pack.name, pack.minecraft_version, pack.loader, pack.loader_version, pack.game_prefix, pack.icon_key);
+    }
+}
+
+#[cfg(test)]
+mod untrusted_pack_tests {
+    use super::*;
+
+    #[test]
+    fn a_pack_cannot_replace_the_instance_file() {
+        let base = std::path::Path::new("/i");
+        for path in ["instance.json", "INSTANCE.JSON", "./instance.json", "instance.json.", "instance.json ", "instance.json::$DATA", "INSTAN~1.JSO"] {
+            assert_eq!(safe_instance_path(base, path), None, "{path}");
+        }
+        assert!(safe_instance_path(base, "config/instance.json").is_some());
+        assert!(safe_instance_path(base, "config/a b.txt").is_some());
+    }
+
+    #[test]
+    fn a_damaged_override_leaves_the_old_file() {
+        let dir = std::env::temp_dir().join(format!("reality-damaged-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.zip");
+        {
+            use std::io::Write;
+            let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+            let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            zip.start_file("overrides/config/a.txt", stored).unwrap();
+            zip.write_all(b"new-content").unwrap();
+            zip.finish().unwrap();
+        }
+        let bytes = fs::read(&path).unwrap();
+        let at = bytes.windows(11).position(|w| w == b"new-content").unwrap();
+        let mut damaged = bytes.clone();
+        damaged[at] = b'X';
+        fs::write(&path, damaged).unwrap();
+        fs::create_dir_all(dir.join("config")).unwrap();
+        fs::write(dir.join("config/a.txt"), "old").unwrap();
+
+        let mut archive = zip::ZipArchive::new(fs::File::open(&path).unwrap()).unwrap();
+        assert_eq!(extract_zip_folder(&mut archive, "overrides", &dir).len(), 1);
+        assert_eq!(fs::read_to_string(dir.join("config/a.txt")).unwrap(), "old");
+        assert_eq!(fs::read_dir(dir.join("config")).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

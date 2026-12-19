@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { playClick } from "../../../lib/sounds";
 import type { JvmChoice } from "../../../lib/jvmPreset";
 import { useTranslation } from "../../../hooks/useTranslation";
@@ -30,6 +30,14 @@ export function JvmPresetPicker({ value, customArguments, allowInherit, language
     const [draft, setDraft] = useState(customArguments);
     useEffect(() => setDraft(customArguments), [customArguments]);
 
+    const saveDraft = () => {
+        if (value === "custom" && draft !== customArguments) onCustomArguments(draft);
+    };
+    // Closing the page with Escape removes the field without a blur event.
+    const latestSave = useRef(saveDraft);
+    latestSave.current = saveDraft;
+    useEffect(() => () => latestSave.current(), []);
+
     return (
         <div className="space-y-2">
             <div role="radiogroup" aria-label={t("jvm_preset")} className="grid gap-2 sm:grid-cols-2">
@@ -56,7 +64,7 @@ export function JvmPresetPicker({ value, customArguments, allowInherit, language
                     type="text"
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    onBlur={() => { if (draft !== customArguments) onCustomArguments(draft); }}
+                    onBlur={saveDraft}
                     aria-label={t("java_args")}
                     placeholder={t("java_args_placeholder")}
                     className={`${fieldClass} w-full font-mono text-sm`}

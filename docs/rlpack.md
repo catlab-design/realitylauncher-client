@@ -50,9 +50,10 @@ Each item of `files`:
 ## Rules for readers
 
 - Skip fields you don't know. New optional fields don't raise `formatVersion`.
+- A new `loader.type`, or any change an older launcher would get wrong, needs a higher `formatVersion`.
 - Check `sha512` of every file, packed or downloaded. Leave out a file that doesn't match and name it.
 - Refuse paths that leave the instance, and launcher, log and account files (`never_exported` in `src-tauri/src/export.rs`).
 
 ## Not in a pack
 
-Java paths, typed Java arguments, accounts, logs and play time. Worlds, server lists and screenshots are only there if the maker ticked them.
+Java paths, typed Java arguments, accounts, logs, play time and the address of the last server joined (`lastServer` in `options.txt`). Worlds, server lists and screenshots are only there if the maker ticked them.

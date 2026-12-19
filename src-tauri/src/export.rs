@@ -198,6 +198,45 @@ async fn find_links(hashes: &[String]) -> Result<HashMap<String, Link>, String> 
     Ok(links)
 }
 
+/// `None` as soon as the player cancels, for waits that can't look at the flag themselves.
+async fn until_cancelled<T>(flag: &AtomicBool, work: impl std::future::Future<Output = T>) -> Option<T> {
+    let cancelled = async {
+        while !flag.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    tokio::select! {
+        done = work => Some(done),
+        () = cancelled => None,
+    }
+}
+
+/// `options.txt` without the address of the last server joined, or `None` if it holds none.
+fn without_last_server(options: &str) -> Option<String> {
+    let private = |line: &str| line.starts_with("lastServer:") && line.trim() != "lastServer:";
+    options
+        .lines()
+        .any(private)
+        .then(|| options.lines().filter(|line| !private(line)).map(|line| format!("{line}\n")).collect())
+}
+
+/// A cleaned copy that is removed after the export.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn write(content: &str) -> std::io::Result<Self> {
+        let path = std::env::temp_dir().join(format!("reality-export-options-{}.txt", std::process::id()));
+        std::fs::write(&path, content)?;
+        Ok(Scratch(path))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 fn sha512_of(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
     use sha2::Digest;
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
@@ -546,7 +585,7 @@ pub async fn instance_export(app: tauri::AppHandle, options: ExportOptions) -> R
     let dir = get_instance_dir(&instance.id);
     let destination = options.destination;
 
-    let files = {
+    let mut files = {
         let (dir, destination) = (dir.clone(), destination.clone());
         tokio::task::spawn_blocking(move || collect(&dir, &options.paths, &destination))
             .await
@@ -556,7 +595,22 @@ pub async fn instance_export(app: tauri::AppHandle, options: ExportOptions) -> R
         return Err("nothing-selected".into());
     }
 
-    let instance = crate::launcher::resolve_loader_version(instance).await.map_err(|e| {
+    // A backup is the player's own copy; the other formats are for sharing.
+    let mut _scratch = None;
+    if !matches!(options.format, ExportFormat::Zip) {
+        let cleaned = files
+            .get("options.txt")
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|options| without_last_server(&options));
+        if let Some(cleaned) = cleaned {
+            let scratch = Scratch::write(&cleaned).map_err(|e| e.to_string())?;
+            files.insert("options.txt".into(), scratch.0.clone());
+            _scratch = Some(scratch);
+        }
+    }
+
+    let resolved = until_cancelled(&running.0, crate::launcher::resolve_loader_version(instance)).await;
+    let instance = resolved.ok_or("cancelled")?.map_err(|e| {
         log::warn!("[Export] Loader version not resolved: {e}");
         "loader-version-unknown".to_string()
     })?;
@@ -600,7 +654,7 @@ pub async fn instance_export(app: tauri::AppHandle, options: ExportOptions) -> R
             .map_err(|e| e.to_string())??;
             let wanted: Vec<String> =
                 hashes.iter().filter(|(rel, _)| linkable(rel)).map(|(_, sha512)| sha512.clone()).collect();
-            let links = find_links(&wanted).await.unwrap_or_else(|e| {
+            let links = until_cancelled(&running.0, find_links(&wanted)).await.ok_or("cancelled")?.unwrap_or_else(|e| {
                 log::warn!("[Export] Modrinth lookup failed, packing every file: {e}");
                 offline = true;
                 HashMap::new()
@@ -794,6 +848,20 @@ mod tests {
         assert!(missing.unwrap_err().starts_with("gone.txt: "));
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "out.zip");
         assert!(!temp.0.join("out.zip.part").exists());
+    }
+
+    #[test]
+    fn the_last_server_joined_is_not_shared() {
+        let cleaned = without_last_server("fov:90\nlastServer:10.0.0.5:25565\nkey_a:b\n");
+        assert_eq!(cleaned.as_deref(), Some("fov:90\nkey_a:b\n"));
+        assert_eq!(without_last_server("fov:90\nlastServer:\n"), None);
+    }
+
+    #[tokio::test]
+    async fn cancelling_ends_a_wait() {
+        let never = std::future::pending::<()>();
+        assert_eq!(until_cancelled(&AtomicBool::new(true), never).await, None);
+        assert_eq!(until_cancelled(&AtomicBool::new(false), async { 1 }).await, Some(1));
     }
 
     #[test]

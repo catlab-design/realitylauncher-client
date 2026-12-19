@@ -13,6 +13,8 @@
 - CurseForge packs: files keep their real names, and resource packs, shaders and datapacks go to their own folders instead of `mods`.
 - Importing a pack no longer says it succeeded when files are missing or its settings couldn't be unpacked; it names the missing files.
 - Importing a `.mrpack` skips files meant only for servers.
+- A pack can no longer bring its own `instance.json`, which could set the Java path and arguments of the next launch.
+- Dropping a mod or pack onto the page of the instance it is already in no longer empties the file.
 
 ## [5.4.13] — 2026-12-19
 

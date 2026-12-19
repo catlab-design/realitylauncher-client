@@ -1290,6 +1290,14 @@ pub struct AddFileResult {
 
 
 
+fn copy_into(src: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    // Copying a file onto itself empties it.
+    if target.exists() && fs::canonicalize(src)? == fs::canonicalize(target)? {
+        return Ok(());
+    }
+    fs::copy(src, target).map(|_| ())
+}
+
 #[tauri::command]
 pub fn instance_add_content_file(
     instance_id: String,
@@ -1318,8 +1326,8 @@ pub fn instance_add_content_file(
             error: Some(e.to_string()),
         };
     }
-    match fs::copy(src, dir.join(name)) {
-        Ok(_) => AddFileResult {
+    match copy_into(src, &dir.join(name)) {
+        Ok(()) => AddFileResult {
             ok: true,
             filename: Some(name.to_string()),
             error: None,
@@ -1540,4 +1548,22 @@ pub fn read_jar_metadata(path: &std::path::Path) -> JarMeta {
     }
 
     meta
+}
+
+#[cfg(test)]
+mod add_file_tests {
+    use super::copy_into;
+
+    #[test]
+    fn a_file_added_to_the_folder_it_is_in_stays_whole() {
+        let dir = std::env::temp_dir().join(format!("reality-add-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let jar = dir.join("a.jar");
+        std::fs::write(&jar, "jar").unwrap();
+        copy_into(&dir.join("../").join(dir.file_name().unwrap()).join("a.jar"), &jar).unwrap();
+        copy_into(&jar, &dir.join("b.jar")).unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+        assert_eq!((read("a.jar").as_str(), read("b.jar").as_str()), ("jar", "jar"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
