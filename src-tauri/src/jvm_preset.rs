@@ -67,7 +67,21 @@ fn flags(preset: Preset, java_major: i32) -> &'static [&'static str] {
             "-XX:G1HeapRegionSize=32M",
         ],
         Preset::Throughput => &["-XX:+UseParallelGC"],
-        Preset::LowMemory => &["-XX:+UseSerialGC"],
+        // SerialGC saved nothing and froze the game for most of a second:
+        // docs/superpowers/specs/2026-12-20-jvm-presets-results.md
+        Preset::LowMemory if java_major >= 25 => &[
+            "-XX:+UseG1GC",
+            "-XX:+UseStringDeduplication",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=30",
+            "-XX:+UseCompactObjectHeaders",
+        ],
+        Preset::LowMemory => &[
+            "-XX:+UseG1GC",
+            "-XX:+UseStringDeduplication",
+            "-XX:MinHeapFreeRatio=10",
+            "-XX:MaxHeapFreeRatio=30",
+        ],
     }
 }
 
@@ -180,6 +194,13 @@ mod tests {
         assert!(flags(Preset::Smooth, 21).contains(&"-XX:+ZGenerational"));
         assert_eq!(flags(Preset::Smooth, 25), ["-XX:+UseZGC"]);
         assert!(flags(Preset::Standard, 21).is_empty());
+    }
+
+    #[test]
+    fn saving_memory_asks_for_compact_headers_only_where_they_are_supported() {
+        assert!(flags(Preset::LowMemory, 25).contains(&"-XX:+UseCompactObjectHeaders"));
+        assert!(!flags(Preset::LowMemory, 24).contains(&"-XX:+UseCompactObjectHeaders"));
+        assert!(flags(Preset::LowMemory, 8).contains(&"-XX:+UseStringDeduplication"));
     }
 
     #[test]
