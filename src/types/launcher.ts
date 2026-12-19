@@ -154,6 +154,35 @@ export interface KeybindBackup {
   keyCount: number;
 }
 
+export type BoostBlockReason =
+  | { code: 'unsupported' | 'server-pack' | 'game-running' }
+  | { code: 'loader-too-old'; needs: string }
+  | { code: 'conflict'; name: string; rule: string };
+
+export interface BoostMod {
+  id: string;
+  name: string;
+  version: string;
+  state: 'add' | 'present' | 'disabled';
+}
+
+export interface BoostPlan {
+  blocked: BoostBlockReason | null;
+  installedCount: number;
+  mods: BoostMod[];
+}
+
+export interface BoostRemoveResult {
+  removed: number;
+  kept: string[];
+}
+
+export interface BoostProgress {
+  instanceId: string;
+  done: number;
+  total: number;
+}
+
 export interface GameInstance {
   id: string;
   name: string;

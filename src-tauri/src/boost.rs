@@ -9,10 +9,13 @@ use std::path::{Path, PathBuf};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
+use tauri::Emitter;
 
 use crate::content::{parse_json_lenient, read_zip_text, toml_str};
-use crate::download::DownloadItem;
+use crate::download::{download_batch, DownloadConfig, DownloadItem};
+use crate::instances::{get_instance_dir, GameInstance, LoaderType};
 use crate::mod_meta::{delete_content_link, save_content_link, ContentLink};
+use crate::op_guard::OperationGuard;
 
 const CATALOG_JSON: &str = include_str!("../resources/boost-catalog.json");
 
@@ -580,6 +583,166 @@ pub fn copy_record(from: &Path, to: &Path) {
     }
 }
 
+/// One install or removal at a time, across all instances.
+static CHANGING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn claim() -> Result<tokio::sync::MutexGuard<'static, ()>, String> {
+    CHANGING.try_lock().map_err(|_| "busy".to_string())
+}
+
+fn loader_name(loader: &LoaderType) -> &'static str {
+    match loader {
+        LoaderType::Vanilla => "vanilla",
+        LoaderType::Fabric => "fabric",
+        LoaderType::Forge => "forge",
+        LoaderType::Neoforge => "neoforge",
+        LoaderType::Quilt => "quilt",
+    }
+}
+
+fn row_of(instance: &GameInstance) -> Option<&'static CatalogRow> {
+    find_row(
+        catalog(),
+        loader_name(&instance.loader),
+        &instance.minecraft_version,
+    )
+}
+
+fn is_running(instance_id: &str) -> bool {
+    crate::launcher::is_game_running(Some(instance_id.to_string()))
+}
+
+fn current_plan(instance: &GameInstance) -> BoostPlan {
+    let dir = get_instance_dir(&instance.id);
+    let mut plan = match row_of(instance) {
+        Some(row) => plan_for(row, &scan_mods(&dir), instance.loader_version.as_deref()),
+        None => BoostPlan {
+            blocked: Some(BlockReason::Unsupported),
+            installed_count: 0,
+            mods: Vec::new(),
+        },
+    };
+    plan.installed_count = installed_count(&dir);
+    if instance.cloud_id.is_some() {
+        plan.blocked = Some(BlockReason::ServerPack);
+    } else if is_running(&instance.id) {
+        plan.blocked = Some(BlockReason::GameRunning);
+    }
+    plan
+}
+
+async fn load_plan(instance: GameInstance) -> Result<BoostPlan, String> {
+    tauri::async_runtime::spawn_blocking(move || current_plan(&instance))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn own_instance(instance_id: &str) -> Result<GameInstance, String> {
+    let instance = crate::instances::instances_get(instance_id.to_string())
+        .ok_or("Instance not found")?;
+    if instance.cloud_id.is_some() {
+        return Err("server-pack".into());
+    }
+    if is_running(instance_id) {
+        return Err("game-running".into());
+    }
+    Ok(instance)
+}
+
+fn fits_after_change(old: (&str, &str), new: (&str, &str)) -> bool {
+    old == new
+}
+
+/// Called before an instance changes Minecraft version or loader: the set was
+/// picked for the old pair, so it is removed rather than left to crash the game.
+pub fn before_version_change(
+    instance: &GameInstance,
+    minecraft: &str,
+    loader: &LoaderType,
+) -> Result<(), String> {
+    let dir = get_instance_dir(&instance.id);
+    let old = (
+        instance.minecraft_version.as_str(),
+        loader_name(&instance.loader),
+    );
+    if fits_after_change(old, (minecraft, loader_name(loader))) {
+        return Ok(());
+    }
+    let _claim = claim()?;
+    if installed_count(&dir) == 0 {
+        return Ok(());
+    }
+    if is_running(&instance.id) {
+        return Err("game-running".into());
+    }
+    let result = remove_set(&dir)?;
+    println!(
+        "[Boost] Version of {} changed: removed {} mods, kept {:?}",
+        instance.id, result.removed, result.kept
+    );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn boost_supported(
+    minecraft_version: String,
+    loader: String,
+    loader_version: Option<String>,
+) -> bool {
+    find_row(catalog(), &loader, &minecraft_version)
+        .is_some_and(|row| loader_ok(loader_version.as_deref(), &row.minecraft, &row.min_loader))
+}
+
+#[tauri::command]
+pub async fn boost_plan(instance_id: String) -> Result<BoostPlan, String> {
+    let instance = crate::instances::instances_get(instance_id).ok_or("Instance not found")?;
+    load_plan(instance).await
+}
+
+#[tauri::command]
+pub async fn boost_install(
+    app_handle: tauri::AppHandle,
+    instance_id: String,
+) -> Result<usize, String> {
+    let _operation = OperationGuard::try_shared().ok_or("busy")?;
+    let _claim = claim()?;
+    let instance = own_instance(&instance_id)?;
+    let plan = load_plan(instance.clone()).await?;
+    let row = match row_of(&instance) {
+        Some(row) if plan.blocked.is_none() => row,
+        _ => return Err("blocked".into()),
+    };
+
+    let id = instance_id.clone();
+    let fetch = |items: Vec<DownloadItem>| async move {
+        let result = download_batch(items, &DownloadConfig::default(), None, |done, total, _| {
+            let _ = app_handle.emit(
+                "boost-progress",
+                serde_json::json!({ "instanceId": id, "done": done, "total": total }),
+            );
+        })
+        .await;
+        match result.failed.first().or(result.missing_on_server.first()) {
+            Some((file, error)) => Err(format!("{file}: {error}")),
+            None => Ok(()),
+        }
+    };
+    install_set(&get_instance_dir(&instance_id), row, &plan, fetch, || {
+        !is_running(&instance_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn boost_remove(instance_id: String) -> Result<RemoveResult, String> {
+    let _operation = OperationGuard::try_shared().ok_or("busy")?;
+    let _claim = claim()?;
+    own_instance(&instance_id)?;
+    tauri::async_runtime::spawn_blocking(move || remove_set(&get_instance_dir(&instance_id)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1017,5 +1180,43 @@ mod tests {
     fn removing_without_a_record_does_nothing() {
         let result = remove_set(&TempInstance::new().0).unwrap();
         assert_eq!((result.removed, result.kept.len()), (0, 0));
+    }
+
+    #[test]
+    fn a_set_only_fits_the_version_and_loader_it_was_installed_for() {
+        let installed = ("1.21.1", "fabric");
+        assert!(fits_after_change(installed, ("1.21.1", "fabric")));
+        assert!(!fits_after_change(installed, ("1.21.11", "fabric")));
+        assert!(!fits_after_change(installed, ("1.21.1", "neoforge")));
+    }
+
+    #[test]
+    fn a_second_install_is_refused_while_one_runs() {
+        let first = claim().unwrap();
+        assert_eq!(claim().err(), Some("busy".to_string()));
+        drop(first);
+        assert!(claim().is_ok());
+    }
+
+    #[tokio::test]
+    async fn copy_record_lets_a_duplicate_remove_its_set() {
+        let (original, copy) = (TempInstance::new(), TempInstance::new());
+        original.install().await.unwrap();
+        for file in original.mod_files() {
+            let from = original.0.join("mods").join(&file);
+            std::fs::copy(from, copy.0.join("mods").join(&file)).unwrap();
+        }
+        copy_record(&original.0, &copy.0);
+        assert_eq!(remove_set(&copy.0).unwrap().removed, 2);
+        copy.assert_untouched(&[]);
+        assert_eq!(installed_count(&original.0), 2);
+    }
+
+    #[test]
+    fn block_reasons_reach_the_ui_as_codes() {
+        let json = serde_json::to_value(BlockReason::LoaderTooOld { needs: "1".into() }).unwrap();
+        assert_eq!(json, serde_json::json!({"code": "loader-too-old", "needs": "1"}));
+        let json = serde_json::to_value(BlockReason::ServerPack).unwrap();
+        assert_eq!(json, serde_json::json!({"code": "server-pack"}));
     }
 }

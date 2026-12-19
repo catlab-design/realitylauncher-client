@@ -287,6 +287,18 @@ pub fn instances_update(
     id: String,
     updates: serde_json::Value,
 ) -> Result<Option<GameInstance>, String> {
+    if let Some(current) = instances_get(id.clone()) {
+        let minecraft = updates
+            .get("minecraftVersion")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&current.minecraft_version);
+        let loader = updates
+            .get("loader")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_else(|| current.loader.clone());
+        crate::boost::before_version_change(&current, minecraft, &loader)?;
+    }
+
     let mut instances = INSTANCES.lock().map_err(|e| e.to_string())?;
 
     if let Some(instance) = instances.iter_mut().find(|i| i.id == id) {
@@ -422,8 +434,8 @@ pub fn instances_duplicate(id: String) -> Result<Option<GameInstance>, String> {
         for dir in ["mods", "config", "resourcepacks", "shaderpacks", "saves"] {
             let src = source_dir.join(dir);
             let dst = dest_dir.join(dir);
-            if src.exists() {
-                copy_dir_recursive(&src, &dst).ok();
+            if src.exists() && copy_dir_recursive(&src, &dst).is_ok() && dir == "mods" {
+                crate::boost::copy_record(&source_dir, &dest_dir);
             }
         }
 

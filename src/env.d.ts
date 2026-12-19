@@ -656,6 +656,13 @@ declare global {
       onHotswapResult: (
         callback: (data: HotswapResultEvent) => void,
       ) => () => void;
+      boostSupported: (minecraftVersion: string, loader: string, loaderVersion?: string) => Promise<boolean>;
+      boostPlan: (instanceId: string) => Promise<import("./types/launcher").BoostPlan>;
+      boostInstall: (instanceId: string) => Promise<number>;
+      boostRemove: (instanceId: string) => Promise<import("./types/launcher").BoostRemoveResult>;
+      onBoostProgress: (
+        callback: (data: import("./types/launcher").BoostProgress) => void,
+      ) => () => void;
       keybindBackupsList: (id: string) => Promise<import("./types/launcher").KeybindBackup[]>;
       keybindBackupCreate: (id: string) => Promise<import("./types/launcher").KeybindBackup | null>;
       keybindBackupRestore: (id: string, name: string) => Promise<void>;

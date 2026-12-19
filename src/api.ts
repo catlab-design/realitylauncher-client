@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { GameInstance, KeybindBackup, LauncherConfig } from './types/launcher';
+import type { BoostPlan, BoostRemoveResult, GameInstance, KeybindBackup, LauncherConfig } from './types/launcher';
 import { getSafeExternalUrl } from './lib/externalUrl';
 
 /** A read of an instance log; text is already censored by the backend. Times are epoch ms (0 = unknown). */
@@ -375,6 +375,11 @@ export const api = {
     instancesCloudSync: () => invoke<SimpleResult>('instances_cloud_sync'),
     cloudInstanceSyncManaged: (id: string) => invoke<SimpleResult>('cloud_instance_sync_managed', { id }),
     instanceCheckIntegrity: (id: string) => invoke<SimpleResult>('instance_check_integrity', { id }),
+    boostSupported: (minecraftVersion: string, loader: string, loaderVersion?: string) =>
+        invoke<boolean>('boost_supported', { minecraftVersion, loader, loaderVersion }),
+    boostPlan: (instanceId: string) => invoke<BoostPlan>('boost_plan', { instanceId }),
+    boostInstall: (instanceId: string) => invoke<number>('boost_install', { instanceId }),
+    boostRemove: (instanceId: string) => invoke<BoostRemoveResult>('boost_remove', { instanceId }),
     keybindBackupsList: (id: string) => invoke<KeybindBackup[]>('keybind_backups_list', { id }),
     keybindBackupCreate: (id: string) => invoke<KeybindBackup | null>('keybind_backup_create', { id }),
     keybindBackupRestore: (id: string, name: string) => invoke<void>('keybind_backup_restore', { id, name }),
