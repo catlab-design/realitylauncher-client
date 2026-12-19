@@ -6,6 +6,10 @@
 ### Fixed
 - A download whose server stops sending data is now retried after 30 seconds without any, and reported if it keeps failing, instead of waiting forever.
 - "Settings saved" no longer appears before an instance change is really saved; if saving fails, the page goes back to the saved values and says why.
+- Dropping a modpack on the import window, or mods and packs on an instance page, works again.
+- CurseForge packs: files keep their real names, and resource packs, shaders and datapacks go to their own folders instead of `mods`.
+- Importing a pack no longer says it succeeded when files are missing or its settings couldn't be unpacked; it names the missing files.
+- Importing a `.mrpack` skips files meant only for servers.
 
 ## [5.4.13] — 2026-12-19
 

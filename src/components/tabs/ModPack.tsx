@@ -20,6 +20,8 @@ import {
 import { useProgressStore } from "../../store/progressStore";
 import { useLaunchStore } from "../../store/launchStore";
 import { useInstances } from "../../hooks/useInstances";
+import { useFileDrop } from "../../hooks/useFileDrop";
+import { hasExtension, shortList } from "../../lib/files";
 import { useUiStore } from "../../store/uiStore";
 import { useAuthStore } from "../../store/authStore";
 import { Portal } from "../ui/Portal";
@@ -124,7 +126,6 @@ export function ModPack({
     const launchingId = useLaunchStore((s) => s.launchingId);
     const setLaunchingId = useLaunchStore((s) => s.setLaunchingId);
     const [showImportModal, setShowImportModal] = useState(false);
-    const [isDragging, setIsDragging] = useState(false);
     const [logViewerInstanceId, setLogViewerInstanceId] = useState<string | null>(null);
     const [refreshTrigger] = useState(0);
     const [showCreateMenu, setShowCreateMenu] = useState(false);
@@ -444,7 +445,12 @@ export function ModPack({
             const result = await window.api?.modpackInstall?.(targetPath);
 
             if (result?.ok && result.instance) {
-                toast.success(t('install_complete'));
+                const missing = result.failedFiles ?? [];
+                if (missing.length > 0) {
+                    toast(t('import_missing_files', { count: missing.length, files: shortList(missing) }), { duration: 12000, icon: "⚠️" });
+                } else {
+                    toast.success(t('install_complete'));
+                }
                 loadInstances();
             } else {
                 const errMsg = typeof result?.error === 'string' ? result.error : '';
@@ -463,6 +469,12 @@ export function ModPack({
             setOperationType(null);
         }
     };
+
+    const isDragging = useFileDrop(isActive && showImportModal, (paths) => {
+        const pack = paths.find((path) => hasExtension(path, [".mrpack", ".zip"]));
+        if (pack) void handleImportModpack(pack);
+        else toast.error(t('drag_mrpack_zip'));
+    });
 
     const handleInstallServerInstance = async (id?: string) => {
         setOperationType("install");
@@ -505,47 +517,6 @@ export function ModPack({
             setInstallProgress(null);
             setInstallMinimized(false);
             setOperationType(null);
-        }
-    };
-
-    const handleDragOver = (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(true);
-    };
-
-    const handleDragLeave = (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-    };
-
-    const handleDrop = async (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-
-        const files = Array.from(e.dataTransfer.files);
-        const modpackFile = files.find(f => f.name.endsWith('.mrpack') || f.name.endsWith('.zip'));
-
-        if (!modpackFile) {
-            toast.error(t('drag_mrpack_zip'));
-            return;
-        }
-
-        let filePath = (modpackFile as any).path;
-        if (window.api?.getPathForFile) {
-            try {
-                filePath = window.api.getPathForFile(modpackFile);
-            } catch (e) {
-                console.warn("Failed to get path via webUtils:", e);
-            }
-        }
-
-        if (filePath) {
-            await handleImportModpack(filePath);
-        } else {
-            toast.error(t('cannot_read_file'));
         }
     };
 
@@ -1242,9 +1213,6 @@ export function ModPack({
                             isInstalling={isInstalling}
                             onClose={() => setShowImportModal(false)}
                             onImport={() => handleImportModpack()}
-                            onDragOver={handleDragOver}
-                            onDragLeave={handleDragLeave}
-                            onDrop={handleDrop}
                             language={language}
                         />
                     )}

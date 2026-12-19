@@ -1216,6 +1216,8 @@ export const enTranslations = {
     ms_login_step_reality: "Connecting to Reality",
     ms_login_failed_title: "Sign-in didn't finish",
     ms_login_try_again: "Get a new code",
+    import_missing_files: "Installed, but {count} files are missing: {files}",
+    file_type_unsupported: "{file} can't be added here",
     boost_title: "Boost FPS",
     boost_desc: "Adds performance mods tested for this version. You can remove them at any time.",
     boost_install: "Install",

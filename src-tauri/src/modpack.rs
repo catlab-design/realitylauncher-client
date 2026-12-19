@@ -31,6 +31,15 @@ pub struct ModpackFile {
     pub downloads: Vec<String>,
     pub file_size: u64,
     pub hashes: std::collections::HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<std::collections::HashMap<String, String>>,
+}
+
+impl ModpackFile {
+    fn wanted_on_client(&self) -> bool {
+        let client = self.env.as_ref().and_then(|env| env.get("client"));
+        client.map(String::as_str) != Some("unsupported")
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -449,13 +458,23 @@ fn parse_mrpack_index(archive: &mut zip::ZipArchive<fs::File>) -> Result<MrpackI
 
 
 
+/// Files of a pack that did not make it, as (name, error).
+struct MrpackFailures {
+    downloads: Vec<(String, String)>,
+    overrides: Vec<(String, String)>,
+}
+
+fn names(failed: Vec<(String, String)>) -> impl Iterator<Item = String> {
+    failed.into_iter().map(|(name, _)| name)
+}
+
 async fn apply_mrpack_to_dir(
     app: &tauri::AppHandle,
     archive: &mut zip::ZipArchive<fs::File>,
     index: &MrpackIndex,
     target_dir: &std::path::Path,
     cancel: &std::sync::atomic::AtomicBool,
-) -> Vec<(String, String)> {
+) -> MrpackFailures {
     use futures_util::StreamExt;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -515,16 +534,16 @@ async fn apply_mrpack_to_dir(
 
     if cancel.load(Ordering::SeqCst) {
         emit_progress(app, "cancelled", "ยกเลิกการติดตั้ง", 0);
-        return failed;
+        return MrpackFailures { downloads: failed, overrides: Vec::new() };
     }
 
     
     
     emit_progress(app, "extracting", "Applying overrides...", 95);
-    extract_zip_folder(archive, "overrides", target_dir).ok();
-    extract_zip_folder(archive, "client-overrides", target_dir).ok();
+    let mut overrides = extract_zip_folder(archive, "overrides", target_dir);
+    overrides.extend(extract_zip_folder(archive, "client-overrides", target_dir));
 
-    failed
+    MrpackFailures { downloads: failed, overrides }
 }
 
 
@@ -607,7 +626,8 @@ pub async fn install_mrpack_url_into_dir(
     }
 
     fs::create_dir_all(target_dir).ok();
-    let failed = apply_mrpack_to_dir(app, &mut archive, &index, target_dir, cancel).await;
+    // A failed override only warns here: failing the sync would block the launch.
+    let failed = apply_mrpack_to_dir(app, &mut archive, &index, target_dir, cancel).await.downloads;
 
     fs::remove_file(&temp_path).ok();
 
@@ -633,7 +653,8 @@ async fn install_mrpack(app: &tauri::AppHandle, file_path: &str) -> ModpackInsta
     let run = || -> Result<_, String> {
         let file = fs::File::open(file_path).map_err(|e| e.to_string())?;
         let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-        let index = parse_mrpack_index(&mut archive)?;
+        let mut index = parse_mrpack_index(&mut archive)?;
+        index.files.retain(ModpackFile::wanted_on_client);
         Ok((archive, index))
     };
 
@@ -681,14 +702,14 @@ async fn install_mrpack(app: &tauri::AppHandle, file_path: &str) -> ModpackInsta
 
     let instance_dir = crate::instances::get_instance_dir(&instance.id);
     let total = index.files.len();
-    let failed = apply_mrpack_to_dir(app, &mut archive, &index, &instance_dir, cancel.flag()).await;
+    let failures = apply_mrpack_to_dir(app, &mut archive, &index, &instance_dir, cancel.flag()).await;
 
     if cancel.is_cancelled() {
         let _ = crate::instances::instances_delete(instance.id.clone()).await;
         return ModpackInstallResult::fail(CANCELLED_SENTINEL);
     }
 
-    if total > 0 && failed.len() == total {
+    if total > 0 && failures.downloads.len() == total {
         let _ = crate::instances::instances_delete(instance.id.clone()).await;
         emit_progress(app, "error", format!("All {total} mod downloads failed").as_str(), 0);
         return ModpackInstallResult {
@@ -697,10 +718,11 @@ async fn install_mrpack(app: &tauri::AppHandle, file_path: &str) -> ModpackInsta
             instance: None,
             name: Some(name),
             error: Some(format!("All {total} mod downloads failed")),
-            failed_files: failed.into_iter().map(|(f, _)| f).collect(),
+            failed_files: names(failures.downloads).collect(),
         };
     }
 
+    let failed: Vec<String> = names(failures.downloads).chain(names(failures.overrides)).collect();
     let message = if failed.is_empty() {
         "เสร็จสิ้น".to_string()
     } else {
@@ -714,8 +736,93 @@ async fn install_mrpack(app: &tauri::AppHandle, file_path: &str) -> ModpackInsta
         instance: Some(instance),
         name: Some(name),
         error: None,
-        failed_files: failed.into_iter().map(|(f, _)| f).collect(),
+        failed_files: failed,
     }
+}
+
+/// A pack file as CurseForge describes it.
+struct CfFile {
+    name: String,
+    sha1: Option<String>,
+    url: Option<String>,
+}
+
+fn parse_cf_file(body: &serde_json::Value) -> Option<CfFile> {
+    let data = body.get("data")?;
+    let name = crate::fs_utils::safe_file_name(data.get("fileName")?.as_str()?)?;
+    let sha1 = data
+        .get("hashes")
+        .and_then(|h| h.as_array())
+        .and_then(|hashes| hashes.iter().find(|h| h["algo"] == 1))
+        .and_then(|h| h["value"].as_str());
+    Some(CfFile {
+        name: name.to_string(),
+        sha1: sha1.map(str::to_string),
+        url: data.get("downloadUrl").and_then(|u| u.as_str()).map(str::to_string),
+    })
+}
+
+/// The instance folder for a pack file. `class_id` is its project's CurseForge class.
+fn cf_folder(name: &str, class_id: Option<i64>) -> Option<&'static str> {
+    if name.to_lowercase().ends_with(".jar") {
+        return Some("mods");
+    }
+    match class_id? {
+        6 => Some("mods"),
+        12 => Some("resourcepacks"),
+        6552 => Some("shaderpacks"),
+        6945 => Some("datapacks"),
+        _ => None,
+    }
+}
+
+async fn cf_get(client: &reqwest::Client, path: &str) -> Result<serde_json::Value, String> {
+    let resp = client
+        .get(format!("{API_URL}/curseforge/{path}")).reality_api()
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("HTTP {}", resp.status()));
+    }
+    resp.json().await.map_err(|e| e.to_string())
+}
+
+/// Where a pack file comes from and where it goes. An error names the file
+/// as well as it can: its own name once known, else its CurseForge ids.
+async fn resolve_cf_file(
+    client: &reqwest::Client,
+    entry: &CfFileEntry,
+    instance_dir: &std::path::Path,
+) -> Result<crate::download::DownloadItem, (String, String)> {
+    let (project, file_id) = (entry.project_id, entry.file_id);
+    let unnamed = |e: String| (format!("CurseForge {project}/{file_id}"), e);
+    let body = cf_get(client, &format!("file/{project}/{file_id}")).await.map_err(unnamed)?;
+    let file = parse_cf_file(&body).ok_or_else(|| unnamed("No file name".into()))?;
+    let named = |e: String| (file.name.clone(), e);
+
+    let folder = match cf_folder(&file.name, None) {
+        Some(folder) => folder,
+        None => {
+            let body = cf_get(client, &format!("project/{project}")).await.map_err(named)?;
+            cf_folder(&file.name, body["data"]["classId"].as_i64())
+                .ok_or_else(|| named("Unsupported file type".into()))?
+        }
+    };
+    let url = match &file.url {
+        Some(url) => url.clone(),
+        None => {
+            let body = cf_get(client, &format!("download/{project}/{file_id}")).await.map_err(named)?;
+            let url = body["data"].as_str().ok_or_else(|| named("No download URL".into()))?;
+            url.to_string()
+        }
+    };
+    let item = crate::download::DownloadItem::new(url, instance_dir.join(folder).join(&file.name));
+    Ok(match file.sha1 {
+        Some(sha1) => item.with_sha1(sha1),
+        None => item,
+    })
 }
 
 async fn install_cf_modpack(app: &tauri::AppHandle, file_path: &str) -> ModpackInstallResult {
@@ -789,64 +896,27 @@ async fn install_cf_modpack(app: &tauri::AppHandle, file_path: &str) -> ModpackI
 
     let instance_dir = crate::instances::get_instance_dir(&instance.id);
 
-    let mods_dir = instance_dir.join("mods");
-    fs::create_dir_all(&mods_dir).ok();
     let total = manifest.files.len();
 
-    // Phase 1: resolve all CurseForge download URLs concurrently
     emit_progress(app, "resolving", "Resolving download URLs...", 0);
     let client = crate::http_client::HTTP_CLIENT.clone();
-
-    let concurrency = std::sync::Arc::new(tokio::sync::Semaphore::new(crate::config::get_max_concurrent_downloads()));
-    let resolve_handles: Vec<_> = manifest
-        .files
-        .iter()
-        .map(|file_entry| {
-            let client = client.clone();
-            let sem = concurrency.clone();
-            let proj = file_entry.project_id;
-            let fid = file_entry.file_id;
-            let dest = mods_dir.join(format!("{}_{}.jar", proj, fid));
-            let label = format!("{}_{}.jar", proj, fid);
-
-            tokio::spawn(async move {
-                let _permit = sem.acquire().await.map_err(|e| e.to_string())?;
-                let url = format!("{API_URL}/curseforge/download/{proj}/{fid}");
-                let resp = client
-                    .get(&url).reality_api()
-                    .header("Accept", "application/json")
-                    .send()
-                    .await
-                    .map_err(|e| format!("Resolve {label}: {e}"))?;
-                if !resp.status().is_success() {
-                    return Err::<_, String>(format!("HTTP {}", resp.status()));
-                }
-                let data: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
-                let download_url = data
-                    .get("data")
-                    .and_then(|d| d.as_str())
-                    .ok_or("No download URL")?
-                    .to_string();
-                Ok::<_, String>((
-                    label.clone(),
-                    crate::download::DownloadItem::new(download_url, dest).with_label(label),
-                ))
-            })
-        })
-        .collect();
-
+    let resolved: Vec<_> = {
+        use futures_util::StreamExt;
+        futures_util::stream::iter(&manifest.files)
+            .map(|entry| resolve_cf_file(&client, entry, &instance_dir))
+            .buffer_unordered(crate::config::get_max_concurrent_downloads())
+            .take_while(|_| std::future::ready(!cancel.is_cancelled()))
+            .collect()
+            .await
+    };
     let mut items: Vec<crate::download::DownloadItem> = Vec::new();
     let mut failed: Vec<String> = Vec::new();
-    for handle in resolve_handles {
-        match handle.await {
-            Ok(Ok((_, item))) => items.push(item),
-            Ok(Err(e)) => {
-                log::warn!("[Modpack] CF resolve failed: {e}");
-                failed.push("resolve_error".into());
-            }
-            Err(e) => {
-                log::warn!("[Modpack] CF resolve task failed: {e}");
-                failed.push("resolve_task_error".into());
+    for result in resolved {
+        match result {
+            Ok(item) => items.push(item),
+            Err((name, e)) => {
+                log::warn!("[Modpack] CurseForge file {name} not available: {e}");
+                failed.push(name);
             }
         }
     }
@@ -913,9 +983,8 @@ async fn install_cf_modpack(app: &tauri::AppHandle, file_path: &str) -> ModpackI
 
     
     emit_progress(app, "extracting", "Applying overrides...", 95);
-    if let Some(overrides) = &manifest.overrides {
-        extract_zip_folder(&mut archive, overrides, &instance_dir).ok();
-    }
+    let overrides = manifest.overrides.as_deref().unwrap_or("overrides");
+    failed.extend(names(extract_zip_folder(&mut archive, overrides, &instance_dir)));
 
     let message = if failed.is_empty() {
         "เสร็จสิ้น".to_string()
@@ -1619,44 +1688,46 @@ fn safe_instance_path(base: &std::path::Path, rel: &str) -> Option<PathBuf> {
     }
 }
 
+/// Unpacks a folder of the pack into `target`. Returns the files that could not
+/// be written, as (path, error); the others are still unpacked.
 fn extract_zip_folder<T: std::io::Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<T>,
     folder: &str,
     target: &std::path::Path,
-) -> Result<(), String> {
+) -> Vec<(String, String)> {
     let prefix = format!("{}/", folder.trim_end_matches('/'));
+    let entries: Vec<(usize, String)> = (0..archive.len())
+        .filter_map(|i| {
+            let relative = archive.name_for_index(i)?.strip_prefix(&prefix)?;
+            (!relative.is_empty()).then(|| (i, relative.to_string()))
+        })
+        .collect();
 
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
-        let name = entry.name().to_string();
-
-        if !name.starts_with(&prefix) {
-            continue;
-        }
-
-        let relative = name.strip_prefix(&prefix).unwrap_or(&name).to_string();
-        if relative.is_empty() {
-            continue;
-        }
-
-        let target_path = match safe_instance_path(target, &relative) {
-            Some(p) if entry.is_dir() => p,
-            Some(p) => crate::cloud::honor_disabled(p),
-            None => continue,
-        };
-
-        if entry.is_dir() {
-            fs::create_dir_all(&target_path).ok();
-        } else {
-            if let Some(parent) = target_path.parent() {
-                fs::create_dir_all(parent).ok();
-            }
-            let mut bytes = Vec::new();
-            entry.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-            fs::write(&target_path, &bytes).map_err(|e| e.to_string())?;
+    let mut failed = Vec::new();
+    for (index, relative) in entries {
+        let Some(path) = safe_instance_path(target, &relative) else { continue };
+        if let Err(e) = extract_entry(archive, index, path) {
+            log::warn!("[Modpack] Could not unpack {relative}: {e}");
+            failed.push((relative, e));
         }
     }
+    failed
+}
 
+fn extract_entry<T: std::io::Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<T>,
+    index: usize,
+    path: PathBuf,
+) -> Result<(), String> {
+    let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+    if entry.is_dir() {
+        return fs::create_dir_all(&path).map_err(|e| e.to_string());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut out = fs::File::create(crate::cloud::honor_disabled(path)).map_err(|e| e.to_string())?;
+    std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1843,6 +1914,47 @@ mod prism_tests {
     fn ignores_deeply_nested_mmc_pack() {
         let mut a = zip_with(&[("a/b/mmc-pack.json", MMC_PACK), ("manifest.json", "{}")]);
         assert!(find_prism_root(&mut a).is_none());
+    }
+
+    #[test]
+    fn curseforge_files_keep_their_name_and_go_to_their_folder() {
+        let file = parse_cf_file(&serde_json::json!({"data": {
+            "fileName": "Faithful 32x.zip",
+            "downloadUrl": null,
+            "hashes": [{"value": "md5", "algo": 2}, {"value": "abc", "algo": 1}]
+        }}))
+        .unwrap();
+        assert_eq!((file.name.as_str(), file.sha1.as_deref(), file.url), ("Faithful 32x.zip", Some("abc"), None));
+        assert!(parse_cf_file(&serde_json::json!({"data": {"fileName": "../evil.jar"}})).is_none());
+
+        assert_eq!(cf_folder("jei.jar", None), Some("mods"));
+        assert_eq!(cf_folder("old.zip", Some(6)), Some("mods"));
+        assert_eq!(cf_folder("pack.zip", Some(12)), Some("resourcepacks"));
+        assert_eq!(cf_folder("shader.zip", Some(6552)), Some("shaderpacks"));
+        assert_eq!(cf_folder("data.zip", Some(6945)), Some("datapacks"));
+        assert_eq!(cf_folder("world.zip", Some(17)), None);
+        assert_eq!(cf_folder("unknown.zip", None), None);
+    }
+
+    #[test]
+    fn server_only_files_are_not_wanted() {
+        let file = |env: &str| -> ModpackFile {
+            serde_json::from_str(&format!(r#"{{"path":"mods/a.jar","downloads":[],"fileSize":1,"hashes":{{}}{env}}}"#)).unwrap()
+        };
+        assert!(file("").wanted_on_client());
+        assert!(file(r#","env":{"client":"optional","server":"required"}"#).wanted_on_client());
+        assert!(!file(r#","env":{"client":"unsupported","server":"required"}"#).wanted_on_client());
+    }
+
+    #[test]
+    fn an_override_that_cannot_be_written_is_reported_and_the_rest_still_lands() {
+        let dir = std::env::temp_dir().join(format!("overrides-{}", now_ms()));
+        fs::create_dir_all(dir.join("config/a.toml")).unwrap();
+        let mut a = zip_with(&[("overrides/config/a.toml", "a"), ("overrides/options.txt", "b")]);
+        let failed = extract_zip_folder(&mut a, "overrides", &dir);
+        assert_eq!(failed.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["config/a.toml"]);
+        assert_eq!(fs::read_to_string(dir.join("options.txt")).unwrap(), "b");
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

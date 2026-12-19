@@ -14,6 +14,9 @@ import type { GameInstance, LauncherConfig } from "../../types/launcher";
 import { playClick } from "../../lib/sounds";
 import { shouldShowLaunchSpinner, shouldShowStopButton } from "../../lib/launchPolicy";
 import { useTranslation } from "../../hooks/useTranslation";
+import { useFileDrop } from "../../hooks/useFileDrop";
+import { baseName, hasExtension } from "../../lib/files";
+import { useTabActive } from "../../lib/tabKeepAlive";
 import type { DeleteResult } from "../../lib/bulkDelete";
 import bannerImage from "../../assets/banner.png";
 
@@ -121,7 +124,6 @@ export function InstanceDetail({
 
     const modRefreshDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const [isDragging, setIsDragging] = useState(false);
 
     const [updatingFilenames, setUpdatingFilenames] = useState<Set<string>>(new Set());
 
@@ -597,61 +599,22 @@ export function InstanceDetail({
         }
     };
 
-    const handleDragOver = (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(true);
-    };
-
-    const handleDragLeave = (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-    };
-
-    const handleDrop = async (e: React.DragEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setIsDragging(false);
-
-        const files = Array.from(e.dataTransfer.files);
-        console.log("[Drop] Files:", files.length, files.map(f => f.name));
-
+    const tabActive = useTabActive();
+    const isDragging = useFileDrop(tabActive && !showSettings, async (paths) => {
         const contentType = getContentTypeForTab(contentTab);
         const validExts = getValidExtensions(contentTab);
 
         let successCount = 0;
         let errorMessages: string[] = [];
 
-        for (const file of files) {
-            let filePath: string | undefined;
-
-            filePath = (file as any).path;
-            console.log("[Drop] File path from .path:", filePath);
-
-            if (!filePath && window.api?.getPathForFile) {
-                try {
-                    filePath = window.api.getPathForFile(file);
-                    console.log("[Drop] File path from webUtils:", filePath);
-                } catch (err) {
-                    console.warn("[Drop] Failed to get path via webUtils:", err);
-                }
-            }
-
-            if (!filePath) {
-                errorMessages.push(`ไม่สามารถอ่านไฟล์ ${file.name}`);
+        for (const filePath of paths) {
+            const name = baseName(filePath);
+            if (!hasExtension(name, validExts)) {
+                errorMessages.push(t('file_type_unsupported', { file: name }));
                 continue;
             }
 
-            const ext = "." + file.name.split(".").pop()?.toLowerCase();
-            if (!validExts.includes(ext)) {
-                errorMessages.push(`${file.name}: ไม่รองรับ ${ext}`);
-                continue;
-            }
-
-            console.log("[Drop] Adding file:", filePath, "as", contentType);
             const result = await (window.api as any)?.instanceAddContentFile?.(instance.id, filePath, contentType);
-            console.log("[Drop] Result:", result);
 
             if (result?.ok) {
                 successCount++;
@@ -670,7 +633,7 @@ export function InstanceDetail({
                     }
                 }
             } else {
-                errorMessages.push(`${file.name}: ${result?.error || t('error_occurred')}`);
+                errorMessages.push(`${name}: ${result?.error || t('error_occurred')}`);
             }
         }
 
@@ -686,7 +649,7 @@ export function InstanceDetail({
         if (errorMessages.length > 0) {
             toast.error(errorMessages.slice(0, 3).join("\n") + (errorMessages.length > 3 ? `\n${t('and_more_files').replace('{count}', String(errorMessages.length - 3))}` : ""));
         }
-    };
+    });
 
     useEffect(() => {
         if (modRefreshDebounceRef.current) {
@@ -1022,9 +985,6 @@ export function InstanceDetail({
         <div
             ref={rootRef}
             className="space-y-5 relative w-full animate-fade-in"
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
         >
             <AnimatePresence>
             {isDragging && (

@@ -1,4 +1,5 @@
 ﻿import React, { useEffect, useState, useRef, useCallback } from "react";
+import { shortList } from "../../lib/files";
 import { useTabActive } from "../../lib/tabKeepAlive";
 import toast from "react-hot-toast";
 import { AnimatePresence } from "framer-motion";
@@ -590,12 +591,7 @@ export function Explore({ colors, config }: ExploreProps) {
             if (result?.ok && (result.instanceId || result.instance)) {
                 const failed = (result as any)?.failedFiles as string[] | undefined;
                 if (failed && failed.length > 0) {
-                    // Install succeeded but some mods are missing โ€” warn instead of
-                    // claiming a clean install so the user can re-download.
-                    toast(
-                        `${t('install_complete')} โ€” ${failed.length} ${t('files_failed_to_download') || 'file(s) failed to download'}`,
-                        { duration: 8000, icon: 'โ ๏ธ' },
-                    );
+                    toast(t('import_missing_files', { count: failed.length, files: shortList(failed) }), { duration: 12000, icon: "⚠️" });
                 } else {
                     toast.success(t('install_complete'));
                 }

@@ -13,9 +13,6 @@ export interface ImportModpackModalProps {
     isInstalling: boolean;
     onClose: () => void;
     onImport: () => void;
-    onDragOver: (e: React.DragEvent) => void;
-    onDragLeave: (e: React.DragEvent) => void;
-    onDrop: (e: React.DragEvent) => void;
     language: "th" | "en";
 }
 
@@ -34,9 +31,6 @@ export function ImportModpackModal({
     isInstalling,
     onClose,
     onImport,
-    onDragOver,
-    onDragLeave,
-    onDrop,
     language,
 }: ImportModpackModalProps) {
     const { t } = useTranslation(language);
@@ -128,9 +122,6 @@ export function ImportModpackModal({
                                 boxShadow: isDragging ? `0 20px 40px ${colors.secondary}10` : 'none'
                             }}
                             onClick={onImport}
-                            onDragOver={onDragOver}
-                            onDragLeave={onDragLeave}
-                            onDrop={onDrop}
                         >
                             <motion.div
                                 animate={isDragging && !m.reduced ? { rotate: 12, scale: 1.1, y: -2 } : { rotate: 0, scale: 1, y: 0 }}

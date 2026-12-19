@@ -1222,6 +1222,8 @@ export const thTranslations = {
     ms_login_step_reality: "กำลังเชื่อมต่อกับ Reality",
     ms_login_failed_title: "เข้าสู่ระบบไม่สำเร็จ",
     ms_login_try_again: "ขอรหัสใหม่",
+    import_missing_files: "ติดตั้งแล้ว แต่ขาด {count} ไฟล์: {files}",
+    file_type_unsupported: "เพิ่ม {file} ที่นี่ไม่ได้",
     boost_title: "Boost FPS",
     boost_desc: "เพิ่มม็อดช่วยประสิทธิภาพที่ทดสอบกับเวอร์ชันนี้แล้ว ถอนออกได้ทุกเมื่อ",
     boost_install: "ติดตั้ง",
