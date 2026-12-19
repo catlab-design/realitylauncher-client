@@ -3,12 +3,16 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::future::Future;
+use std::path::{Path, PathBuf};
 
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha512};
 
 use crate::content::{parse_json_lenient, read_zip_text, toml_str};
+use crate::download::DownloadItem;
+use crate::mod_meta::{delete_content_link, save_content_link, ContentLink};
 
 const CATALOG_JSON: &str = include_str!("../resources/boost-catalog.json");
 
@@ -358,6 +362,224 @@ fn find_conflict(
         })
 }
 
+/// What an install added, kept in `.reality/boost.json` so it can be removed.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoostRecord {
+    pub schema: u32,
+    pub minecraft: String,
+    pub loader: String,
+    pub files: Vec<RecordedFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordedFile {
+    pub file_name: String,
+    pub id: String,
+    pub sha512: String,
+}
+
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveResult {
+    pub removed: usize,
+    /// Files left in place because they changed after the install.
+    pub kept: Vec<String>,
+}
+
+fn record_path(instance_dir: &Path) -> PathBuf {
+    instance_dir.join(".reality/boost.json")
+}
+
+fn staging_dir(instance_dir: &Path) -> PathBuf {
+    instance_dir.join(".reality/boost-staging")
+}
+
+fn read_record(instance_dir: &Path) -> Option<BoostRecord> {
+    serde_json::from_str(&std::fs::read_to_string(record_path(instance_dir)).ok()?).ok()
+}
+
+fn write_record(instance_dir: &Path, record: &BoostRecord) -> Result<(), String> {
+    let path = record_path(instance_dir);
+    let temp = path.with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(record).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(instance_dir.join(".reality"))
+        .and_then(|()| std::fs::write(&temp, json))
+        .and_then(|()| std::fs::rename(&temp, &path))
+        .map_err(|e| e.to_string())
+}
+
+fn sha512_hex(bytes: &[u8]) -> String {
+    hex::encode(Sha512::digest(bytes))
+}
+
+fn file_matches(path: &Path, sha512: &str) -> bool {
+    std::fs::read(path).is_ok_and(|bytes| sha512_hex(&bytes).eq_ignore_ascii_case(sha512))
+}
+
+/// Where a mod file is now, whether switched on or off.
+fn present_paths(instance_dir: &Path, file_name: &str) -> Vec<PathBuf> {
+    if crate::fs_utils::safe_file_name(file_name).is_none() {
+        return Vec::new();
+    }
+    let mods = instance_dir.join("mods");
+    [file_name.to_string(), format!("{file_name}.disabled")]
+        .iter()
+        .map(|name| mods.join(name))
+        .filter(|path| path.exists())
+        .collect()
+}
+
+/// Recorded files that are still in the instance, enabled or disabled.
+pub fn installed_count(instance_dir: &Path) -> usize {
+    read_record(instance_dir).map_or(0, |record| {
+        record
+            .files
+            .iter()
+            .filter(|file| !present_paths(instance_dir, &file.file_name).is_empty())
+            .count()
+    })
+}
+
+/// Adds every mod the plan marks `Add`, or nothing at all. `may_write` is asked
+/// after the download, because the player can start the game meanwhile.
+pub async fn install_set<F, Fut>(
+    instance_dir: &Path,
+    row: &CatalogRow,
+    plan: &BoostPlan,
+    fetch: F,
+    may_write: impl Fn() -> bool,
+) -> Result<usize, String>
+where
+    F: FnOnce(Vec<DownloadItem>) -> Fut,
+    Fut: Future<Output = Result<(), String>>,
+{
+    if installed_count(instance_dir) > 0 {
+        return Err("already-installed".into());
+    }
+    let to_add = |m: &&CatalogMod| {
+        plan.mods
+            .iter()
+            .any(|p| p.id == m.id && p.state == ModState::Add)
+    };
+    let wanted: Vec<&CatalogMod> = row.mods.iter().filter(to_add).collect();
+    if wanted.is_empty() {
+        return Ok(0);
+    }
+
+    let staging = staging_dir(instance_dir);
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    let items = wanted
+        .iter()
+        .map(|m| {
+            let mut item = DownloadItem::new(m.url.clone(), staging.join(&m.file_name));
+            item.hashes.insert("sha512".into(), m.sha512.clone());
+            item
+        })
+        .collect();
+
+    let result = match fetch(items).await {
+        Ok(()) if !may_write() => Err("game-running".to_string()),
+        Ok(()) => move_into_mods(instance_dir, row, &wanted),
+        Err(e) => Err(e),
+    };
+    let _ = std::fs::remove_dir_all(&staging);
+    result.map(|()| wanted.len())
+}
+
+fn move_into_mods(
+    instance_dir: &Path,
+    row: &CatalogRow,
+    wanted: &[&CatalogMod],
+) -> Result<(), String> {
+    let staging = staging_dir(instance_dir);
+    let mods = instance_dir.join("mods");
+    for m in wanted {
+        if !file_matches(&staging.join(&m.file_name), &m.sha512) {
+            return Err(format!("hash-mismatch: {}", m.file_name));
+        }
+        if !present_paths(instance_dir, &m.file_name).is_empty() {
+            return Err(format!("file-exists: {}", m.file_name));
+        }
+    }
+    std::fs::create_dir_all(&mods).map_err(|e| e.to_string())?;
+
+    // Written before the first move, so a crash half-way can still be undone.
+    write_record(
+        instance_dir,
+        &BoostRecord {
+            schema: 1,
+            minecraft: row.minecraft.clone(),
+            loader: row.loader.clone(),
+            files: wanted
+                .iter()
+                .map(|m| RecordedFile {
+                    file_name: m.file_name.clone(),
+                    id: m.id.clone(),
+                    sha512: m.sha512.clone(),
+                })
+                .collect(),
+        },
+    )?;
+
+    for (done, m) in wanted.iter().enumerate() {
+        if let Err(e) = std::fs::rename(staging.join(&m.file_name), mods.join(&m.file_name)) {
+            for moved in &wanted[..done] {
+                let _ = std::fs::remove_file(mods.join(&moved.file_name));
+            }
+            let _ = std::fs::remove_file(record_path(instance_dir));
+            return Err(e.to_string());
+        }
+    }
+    for m in wanted {
+        save_content_link(
+            instance_dir,
+            "mod",
+            &m.file_name,
+            ContentLink {
+                source: "modrinth".into(),
+                project_id: m.project_id.clone(),
+                version_id: Some(m.version_id.clone()),
+                icon_url: None,
+            },
+        );
+    }
+    Ok(())
+}
+
+/// Deletes the recorded files that are still exactly as installed. A failed
+/// delete keeps the record, so the player can try again.
+pub fn remove_set(instance_dir: &Path) -> Result<RemoveResult, String> {
+    let mut result = RemoveResult::default();
+    let Some(record) = read_record(instance_dir) else {
+        return Ok(result);
+    };
+    for file in &record.files {
+        for path in present_paths(instance_dir, &file.file_name) {
+            if file_matches(&path, &file.sha512) {
+                std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", file.file_name))?;
+                delete_content_link(instance_dir, "mod", &file.file_name);
+                result.removed += 1;
+            } else {
+                result.kept.push(file.file_name.clone());
+            }
+        }
+    }
+    std::fs::remove_file(record_path(instance_dir)).map_err(|e| e.to_string())?;
+    Ok(result)
+}
+
+/// Lets a duplicated instance remove the set that was copied with its mods.
+pub fn copy_record(from: &Path, to: &Path) {
+    if let Some(record) = read_record(from) {
+        if let Err(e) = write_record(to, &record) {
+            log::warn!("[Boost] Could not copy the record: {e}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,5 +792,230 @@ mod tests {
         let plan = instance.plan("fabric", "1.21.1");
         assert_eq!(plan.blocked, None);
         assert!(plan.mods.iter().all(|m| m.state == ModState::Add));
+    }
+
+    /// Two-mod row whose files hold their own ID, so no real jar is needed.
+    fn small_row() -> CatalogRow {
+        let entry = |id: &str| CatalogMod {
+            id: id.into(),
+            name: id.into(),
+            version: "1.0".into(),
+            equivalents: vec![],
+            project_id: format!("{id}-project"),
+            version_id: format!("{id}-version"),
+            file_name: format!("{id}.jar"),
+            url: format!("https://cdn.modrinth.com/data/{id}"),
+            size: id.len() as u64,
+            sha512: sha512_hex(id.as_bytes()),
+            conflicts: BTreeMap::new(),
+        };
+        CatalogRow {
+            loader: "fabric".into(),
+            minecraft: "1.21.1".into(),
+            min_loader: "0.16.0".into(),
+            mods: vec![entry("alpha"), entry("beta")],
+        }
+    }
+
+    async fn fetch_ok(items: Vec<DownloadItem>) -> Result<(), String> {
+        for item in items {
+            std::fs::write(&item.dest, item.label.trim_end_matches(".jar")).unwrap();
+        }
+        Ok(())
+    }
+
+    impl TempInstance {
+        async fn install(&self) -> Result<usize, String> {
+            let row = small_row();
+            let plan = plan_for(&row, &scan_mods(&self.0), None);
+            install_set(&self.0, &row, &plan, fetch_ok, || true).await
+        }
+
+        fn mod_files(&self) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(self.0.join("mods"))
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn write_mod(&self, file: &str, text: &str) {
+            std::fs::write(self.0.join("mods").join(file), text).unwrap();
+        }
+
+        fn assert_untouched(&self, files: &[&str]) {
+            assert_eq!(self.mod_files(), files);
+            assert!(!record_path(&self.0).exists());
+            assert!(!staging_dir(&self.0).exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn installs_missing_mods_and_records_them() {
+        let instance = TempInstance::new();
+        instance.fabric("own-beta.jar", "beta", "0.9");
+        assert_eq!(instance.install().await, Ok(1));
+        assert_eq!(instance.mod_files(), ["alpha.jar", "own-beta.jar"]);
+        let record = read_record(&instance.0).unwrap();
+        assert_eq!(record.schema, 1);
+        assert_eq!(
+            (record.minecraft.as_str(), record.loader.as_str()),
+            ("1.21.1", "fabric")
+        );
+        assert_eq!(record.files.len(), 1);
+        assert_eq!(record.files[0].file_name, "alpha.jar");
+        assert_eq!(installed_count(&instance.0), 1);
+        assert!(!staging_dir(&instance.0).exists());
+        let links = crate::mod_meta::read_content_links(&instance.0);
+        assert_eq!(links["mod"]["alpha.jar"].project_id, "alpha-project");
+    }
+
+    #[tokio::test]
+    async fn one_bad_hash_changes_nothing() {
+        let instance = TempInstance::new();
+        let row = small_row();
+        let plan = plan_for(&row, &[], None);
+        let fetch = |items: Vec<DownloadItem>| async move {
+            fetch_ok(items.clone()).await?;
+            std::fs::write(&items[1].dest, "tampered").unwrap();
+            Ok(())
+        };
+        assert!(install_set(&instance.0, &row, &plan, fetch, || true)
+            .await
+            .is_err());
+        instance.assert_untouched(&[]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_download_changes_nothing() {
+        let instance = TempInstance::new();
+        let row = small_row();
+        let plan = plan_for(&row, &[], None);
+        let fetch = |items: Vec<DownloadItem>| async move {
+            std::fs::write(&items[0].dest, "alpha").unwrap();
+            Err("offline".to_string())
+        };
+        assert_eq!(
+            install_set(&instance.0, &row, &plan, fetch, || true).await,
+            Err("offline".into())
+        );
+        instance.assert_untouched(&[]);
+    }
+
+    #[tokio::test]
+    async fn never_overwrites_an_existing_file() {
+        for existing in ["beta.jar", "beta.jar.disabled"] {
+            let instance = TempInstance::new();
+            instance.write_mod(existing, "player file");
+            let error = instance.install().await.unwrap_err();
+            assert!(error.starts_with("file-exists"), "{error}");
+            instance.assert_untouched(&[existing]);
+            let kept = std::fs::read_to_string(instance.0.join("mods").join(existing)).unwrap();
+            assert_eq!(kept, "player file");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_game_started_during_the_download_stops_the_install() {
+        let instance = TempInstance::new();
+        let row = small_row();
+        let plan = plan_for(&row, &[], None);
+        assert_eq!(
+            install_set(&instance.0, &row, &plan, fetch_ok, || false).await,
+            Err("game-running".into())
+        );
+        instance.assert_untouched(&[]);
+    }
+
+    #[tokio::test]
+    async fn a_second_install_keeps_the_first_record() {
+        let instance = TempInstance::new();
+        instance.install().await.unwrap();
+        std::fs::remove_file(instance.0.join("mods/beta.jar")).unwrap();
+        assert_eq!(instance.install().await, Err("already-installed".into()));
+        assert_eq!(read_record(&instance.0).unwrap().files.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_crash_after_the_first_move_can_be_removed() {
+        let instance = TempInstance::new();
+        instance.install().await.unwrap();
+        std::fs::remove_file(instance.0.join("mods/beta.jar")).unwrap();
+        let result = remove_set(&instance.0).unwrap();
+        assert_eq!((result.removed, result.kept.len()), (1, 0));
+        instance.assert_untouched(&[]);
+    }
+
+    #[tokio::test]
+    async fn remove_deletes_only_unchanged_files_it_added() {
+        let instance = TempInstance::new();
+        instance.write_mod("player.jar", "mine");
+        instance.install().await.unwrap();
+        instance.write_mod("beta.jar", "edited");
+        let result = remove_set(&instance.0).unwrap();
+        assert_eq!(result.removed, 1);
+        assert_eq!(result.kept, ["beta.jar"]);
+        instance.assert_untouched(&["beta.jar", "player.jar"]);
+        let links = crate::mod_meta::read_content_links(&instance.0);
+        assert!(!links["mod"].contains_key("alpha.jar"));
+    }
+
+    #[tokio::test]
+    async fn remove_finds_a_disabled_copy() {
+        let instance = TempInstance::new();
+        instance.install().await.unwrap();
+        let mods = instance.0.join("mods");
+        std::fs::rename(mods.join("alpha.jar"), mods.join("alpha.jar.disabled")).unwrap();
+        assert_eq!(installed_count(&instance.0), 2);
+        assert_eq!(remove_set(&instance.0).unwrap().removed, 2);
+        instance.assert_untouched(&[]);
+    }
+
+    #[tokio::test]
+    async fn remove_spares_a_version_the_player_updated() {
+        let instance = TempInstance::new();
+        instance.install().await.unwrap();
+        std::fs::remove_file(instance.0.join("mods/alpha.jar")).unwrap();
+        instance.write_mod("alpha-2.0.jar", "newer");
+        assert_eq!(remove_set(&instance.0).unwrap().removed, 1);
+        instance.assert_untouched(&["alpha-2.0.jar"]);
+    }
+
+    #[test]
+    fn remove_ignores_unsafe_names_in_the_record() {
+        let instance = TempInstance::new();
+        std::fs::write(instance.0.join("outside.jar"), "x").unwrap();
+        let record = BoostRecord {
+            schema: 1,
+            minecraft: "1.21.1".into(),
+            loader: "fabric".into(),
+            files: vec![RecordedFile {
+                file_name: "../outside.jar".into(),
+                id: "x".into(),
+                sha512: sha512_hex(b"x"),
+            }],
+        };
+        write_record(&instance.0, &record).unwrap();
+        assert_eq!(installed_count(&instance.0), 0);
+        assert_eq!(remove_set(&instance.0).unwrap().removed, 0);
+        assert!(instance.0.join("outside.jar").exists());
+    }
+
+    #[tokio::test]
+    async fn a_record_with_no_files_left_counts_as_not_installed() {
+        let instance = TempInstance::new();
+        instance.install().await.unwrap();
+        for file in instance.mod_files() {
+            std::fs::remove_file(instance.0.join("mods").join(file)).unwrap();
+        }
+        assert_eq!(installed_count(&instance.0), 0);
+        assert_eq!(instance.install().await, Ok(2));
+    }
+
+    #[test]
+    fn removing_without_a_record_does_nothing() {
+        let result = remove_set(&TempInstance::new().0).unwrap();
+        assert_eq!((result.removed, result.kept.len()), (0, 0));
     }
 }
