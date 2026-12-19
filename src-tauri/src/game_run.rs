@@ -97,22 +97,25 @@ pub fn drain_lines(mut reader: impl BufRead, mut on_line: impl FnMut(&str)) {
     }
 }
 
+/// Runs `work` on a blocking thread and waits at most `limit` for it. Discord's
+/// IPC blocks without yielding, so a plain `timeout` around it never fires.
+pub async fn run_blocking_bounded(limit: Duration, work: impl FnOnce() + Send + 'static) {
+    let _ = tokio::time::timeout(limit, tokio::task::spawn_blocking(work)).await;
+}
+
 /// Runs both best-effort steps at once, each limited to `limit`.
 /// `queue_launch` always runs once the user-id step ends or times out.
 pub async fn run_startup(
     limit: Duration,
-    discord: impl Future<Output = ()>,
+    discord: impl FnOnce() + Send + 'static,
     user_id: impl Future<Output = ()>,
     queue_launch: impl FnOnce(),
 ) {
-    let presence = async {
-        let _ = tokio::time::timeout(limit, discord).await;
-    };
     let launch_event = async {
         let _ = tokio::time::timeout(limit, user_id).await;
         queue_launch();
     };
-    tokio::join!(presence, launch_event);
+    tokio::join!(run_blocking_bounded(limit, discord), launch_event);
 }
 
 #[cfg(test)]
@@ -186,11 +189,27 @@ mod tests {
         let queued = std::cell::Cell::new(false);
         let work = run_startup(
             std::time::Duration::from_millis(20),
-            std::future::pending(),
+            || {},
             std::future::pending(),
             || queued.set(true),
         );
         tokio::time::timeout(std::time::Duration::from_secs(5), work).await.expect("bounded");
         assert!(queued.get());
+    }
+
+    #[tokio::test]
+    async fn a_blocking_discord_call_neither_delays_the_launch_event_nor_the_end() {
+        let started = std::time::Instant::now();
+        let queued_after = std::cell::Cell::new(None);
+        run_startup(
+            std::time::Duration::from_millis(20),
+            || std::thread::sleep(std::time::Duration::from_millis(600)),
+            std::future::ready(()),
+            || queued_after.set(Some(started.elapsed())),
+        )
+        .await;
+        let limit = std::time::Duration::from_millis(400);
+        assert!(queued_after.get().expect("queued") < limit);
+        assert!(started.elapsed() < limit);
     }
 }

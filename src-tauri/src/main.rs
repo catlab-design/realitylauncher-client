@@ -15,6 +15,7 @@ mod discord;
 mod domains;
 mod download;
 mod fs_utils;
+mod game_run;
 mod game_window;
 mod http_client;
 mod instances;

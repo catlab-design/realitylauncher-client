@@ -8,7 +8,7 @@ use tauri::Emitter;
 
 use crate::auth::Session;
 use crate::config::get_minecraft_dir;
-use crate::game_run::{drain_lines, may_reset_shared, poll_run, run_startup, RunEnd, RunningGame, STARTUP_LIMIT};
+use crate::game_run::{drain_lines, may_reset_shared, poll_run, run_blocking_bounded, run_startup, RunEnd, RunningGame, STARTUP_LIMIT};
 use crate::instances::{GameInstance, LoaderType};
 
 static GAME_PROCESS: Lazy<Mutex<Option<RunningGame>>> = Lazy::new(|| Mutex::new(None));
@@ -113,7 +113,9 @@ pub fn is_game_running(instance_id: Option<String>) -> bool {
     }
 }
 
-#[tauri::command]
+/// Runs off the main thread: the UI stays responsive while the process dies, and
+/// `game-stopped` goes through the same event queue as `game-started`.
+#[tauri::command(async)]
 pub fn kill_game(app: tauri::AppHandle) -> Result<(), String> {
     *LAUNCH_GENERATION.lock().unwrap() += 1;
     if *LAUNCHING.lock().unwrap() {
@@ -835,9 +837,7 @@ async fn launch_game(
         });
         tokio::spawn(run_startup(
             STARTUP_LIMIT,
-            async move {
-                let _ = crate::discord::discord_rpc_update("playing".to_string(), Some(name), icon, cloud_id).await;
-            },
+            move || set_discord_blocking("playing", Some(name), icon, cloud_id),
             // Warm the users.id cache so the game_launch event carries a userId that
             // presence can match (non-catid accounts resolve it lazily from the API).
             crate::telemetry::ensure_user_id_resolved(),
@@ -927,11 +927,18 @@ async fn launch_game(
         }));
         crate::telemetry::flush_now();
         if launcher_is_free() {
-            let _ = crate::discord::discord_rpc_update("idle".to_string(), None, None, None).await;
+            run_blocking_bounded(STARTUP_LIMIT, || set_discord_blocking("idle", None, None, None)).await;
         }
     });
 
     Ok(())
+}
+
+/// For `spawn_blocking` threads only: Discord's IPC can block for as long as
+/// Discord is frozen.
+fn set_discord_blocking(status: &str, name: Option<String>, icon: Option<String>, cloud_id: Option<String>) {
+    let update = crate::discord::discord_rpc_update(status.to_string(), name, icon, cloud_id);
+    let _ = tokio::runtime::Handle::current().block_on(update);
 }
 
 /// No launch or game is active, so state shared between runs may be reset.
