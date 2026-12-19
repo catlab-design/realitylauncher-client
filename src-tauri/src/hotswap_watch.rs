@@ -30,10 +30,14 @@ pub(crate) fn register_session(instance_id: &str, session_dir: &Path) {
     guard.get_or_insert_with(Default::default).insert(instance_id.to_string(), session_dir.to_path_buf());
 }
 
-pub(crate) fn unregister_session(instance_id: &str) {
+/// Only removes `session_dir`'s own entry: a relaunch of the same instance may
+/// already have registered a newer session.
+pub(crate) fn unregister_session(instance_id: &str, session_dir: &Path) {
     let mut guard = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(map) = guard.as_mut() {
-        map.remove(instance_id);
+        if map.get(instance_id).is_some_and(|dir| dir == session_dir) {
+            map.remove(instance_id);
+        }
     }
 }
 
@@ -373,7 +377,7 @@ pub fn spawn_hotswap_watch(
 ) -> WatchHandle {
     let stopped = Arc::new(AtomicBool::new(false));
     let wake = Arc::new(Notify::new());
-    let handle = WatchHandle { stopped: stopped.clone(), wake: wake.clone(), instance_id: instance_id.clone() };
+    let handle = WatchHandle { stopped: stopped.clone(), wake: wake.clone(), instance_id: instance_id.clone(), session_dir: session_dir.clone() };
     register_session(&instance_id, &session_dir);
 
     let state = WatchState { ctx: ctx.clone(), instance_id: instance_id.clone(), session_dir: session_dir.clone(), current_version };
@@ -416,11 +420,12 @@ pub struct WatchHandle {
     stopped: Arc<AtomicBool>,
     wake: Arc<Notify>,
     instance_id: String,
+    session_dir: PathBuf,
 }
 
 impl WatchHandle {
     pub fn stop(&self) {
-        unregister_session(&self.instance_id);
+        unregister_session(&self.instance_id, &self.session_dir);
         self.stopped.store(true, Ordering::SeqCst);
         self.wake.notify_waiters();
     }
@@ -779,7 +784,18 @@ mod tests {
         offer_file(&session, 6, false);
         register_session("reg-inst", &session);
         assert!(apply_for_instance("reg-inst", 6).is_ok());
-        unregister_session("reg-inst");
+        unregister_session("reg-inst", &session);
         assert_eq!(apply_for_instance("reg-inst", 6), Err("no-session".to_string()));
+    }
+
+    #[test]
+    fn unregistering_an_old_session_keeps_a_relaunched_one() {
+        let registered = || SESSIONS.lock().unwrap().as_ref().and_then(|m| m.get("relaunch-test").cloned());
+        register_session("relaunch-test", Path::new("/a"));
+        register_session("relaunch-test", Path::new("/b"));
+        unregister_session("relaunch-test", Path::new("/a"));
+        assert_eq!(registered(), Some(PathBuf::from("/b")));
+        unregister_session("relaunch-test", Path::new("/b"));
+        assert_eq!(registered(), None);
     }
 }

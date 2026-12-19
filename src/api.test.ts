@@ -19,7 +19,7 @@ function rustCommands(dir: string): Set<string> {
   for (const file of readdirSync(dir)) {
     if (!file.endsWith(".rs")) continue;
     const src = readFileSync(join(dir, file), "utf8");
-    const re = /#\[tauri::command\][\s\S]*?fn\s+([a-z_]+)/g;
+    const re = /#\[tauri::command(?:\(async\))?\][\s\S]*?fn\s+([a-z_]+)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(src)) !== null) names.add(m[1]);
   }

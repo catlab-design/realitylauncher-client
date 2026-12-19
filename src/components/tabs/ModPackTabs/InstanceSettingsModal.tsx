@@ -9,7 +9,9 @@ import { Portal } from "../../ui/Portal";
 import { useMotionPreset } from "../../../lib/motion";
 import { SettingsSection, SettingsRow, Toggle, fieldClass, fieldStyle, buttonClass, buttonStyle } from "../settingsTabs/SettingsUI";
 import { KeybindBackupsSection } from "./KeybindBackupsSection";
-import { RamSlider, RamPresetChips, RAM_PRESETS, formatRam, recommendedRamFor } from "../settingsTabs/RamSlider";
+import { RamSlider, RamPresetChips, RAM_PRESETS, formatRam } from "../settingsTabs/RamSlider";
+import { recommendedRamFor } from "../../../lib/ramAdvice";
+import { cachedMaxRam, cachedSystemRam } from "../../../api";
 
 import modrinthIcon from "../../../assets/modrinth.svg";
 import curseforgeIcon from "../../../assets/curseforge.svg";
@@ -57,13 +59,16 @@ export function InstanceSettingsModal({
     const [editedJavaArgs, setEditedJavaArgs] = useState(instance.javaArguments || instance.javaArguments === "" ? instance.javaArguments : config.javaArguments);
     const [loaderVersions, setLoaderVersions] = useState<string[]>([]);
     const [loadingLoaderVersions, setLoadingLoaderVersions] = useState(false);
-    const [maxRamMB, setMaxRamMB] = useState(16384);
+    const [maxRamMB, setMaxRamMB] = useState(cachedMaxRam);
+    const [systemRamMB, setSystemRamMB] = useState(cachedSystemRam);
 
     useEffect(() => {
         (async () => {
             if (window.api) {
-                const sysRam = await (window.api as any).getSystemRam?.();
-                if (sysRam) setMaxRamMB(sysRam);
+                const maxRam = await (window.api as any).getMaxRam?.();
+                const systemRam = await (window.api as any).getSystemRam?.();
+                if (maxRam) setMaxRamMB(maxRam);
+                if (systemRam) setSystemRamMB(systemRam);
             }
         })();
     }, []);
@@ -165,7 +170,7 @@ export function InstanceSettingsModal({
     // RAM: instance.ramMB === 0 means "use the global setting".
     const isCustomRam = instance.ramMB !== 0;
     const ramCapMB = maxRamMB || 8192;
-    const recommendedRam = recommendedRamFor(ramCapMB, ramCapMB);
+    const recommendedRam = recommendedRamFor(systemRamMB, ramCapMB);
     const ramTicks = [...RAM_PRESETS, { label: t('recommended'), value: recommendedRam }];
 
     const filteredVersions = showAllVersions
@@ -668,7 +673,7 @@ export function InstanceSettingsModal({
                                             colors={colors}
                                             icon={<i className="fa-solid fa-memory text-base"></i>}
                                             title={t('memory_allocated')}
-                                            description={t('ram_description', { gb: maxRamMB ? (maxRamMB / 1024).toFixed(0) : '8' })}
+                                            description={t('ram_description', { gb: systemRamMB ? (systemRamMB / 1024).toFixed(0) : '8' })}
                                             below={
                                                 <div className="space-y-3">
                                                     <RamSlider

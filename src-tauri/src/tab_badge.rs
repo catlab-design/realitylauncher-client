@@ -27,7 +27,37 @@ const BADGE_ADVANCE: i32 = 9;
 const HEAD_SHIFT: i32 = 10;
 const BADGE_PNG: &[u8] = include_bytes!("../resources/badge.png");
 const PACK_FILE: &str = "reality-badge.zip";
-const SESSION_FILE: &str = "session.properties";
+const SESSION_FILE_PREFIX: &str = "session";
+const SESSION_FILE_SUFFIX: &str = ".properties";
+/// Session files left behind when the launcher was closed during a game.
+const STALE_SESSION_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+fn is_session_file(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with(SESSION_FILE_PREFIX) && n.ends_with(SESSION_FILE_SUFFIX))
+}
+
+/// A file per launch, so ending one run can't remove the file of the next.
+fn new_session_path(agent_dir: &Path) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let ms = chrono::Utc::now().timestamp_millis();
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    agent_dir.join(format!("{SESSION_FILE_PREFIX}-{ms}-{n}{SESSION_FILE_SUFFIX}"))
+}
+
+fn remove_stale_sessions(agent_dir: &Path) {
+    for entry in fs::read_dir(agent_dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        let stale = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age > STALE_SESSION_AGE));
+        if stale && is_session_file(&path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
 /// Where the agent reports the player's whereabouts (`GameStatus`), read by `discord`.
 const GAME_STATUS_FILE: &str = "game-status.properties";
 const DEFAULT_HEARTBEAT_SECS: u64 = 120;
@@ -125,7 +155,7 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     ));
     fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
     #[cfg(unix)]
-    if path.file_name().and_then(|n| n.to_str()) == Some(SESSION_FILE) {
+    if is_session_file(path) {
         use std::os::unix::fs::PermissionsExt;
         let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
     }
@@ -357,7 +387,9 @@ pub fn prepare(
         let pack = pack_zip(mc_version)?;
         write_atomic(&instance_dir.join("resourcepacks").join(PACK_FILE), &pack)?;
         enable_pack(instance_dir)?;
-        let session_path = minecraft_dir.join("agent").join(SESSION_FILE);
+        let agent_dir = minecraft_dir.join("agent");
+        remove_stale_sessions(&agent_dir);
+        let session_path = new_session_path(&agent_dir);
         let head_left = supports_head_left(mc_version);
         write_atomic(&session_path, session_properties(&schemes, identity, head_left, None).as_bytes())?;
         let status_path = game_status_path(minecraft_dir);
@@ -629,5 +661,26 @@ mod tests {
         assert!(!session_properties(&[scheme()], &nameless, false, None).contains("badge.head"));
         assert!(!session_properties(&[scheme()], &nameless, false, None).contains("self.name"));
         assert!(props.contains("scheme.0.overlay.desc=(Lnet/minecraft/class_640;)Lnet/minecraft/class_2561;\n"));
+    }
+
+    #[test]
+    fn each_launch_gets_its_own_session_file() {
+        let dir = std::env::temp_dir().join(format!("rl-badge-session-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let identity = PresenceIdentity::new(&["069a79f4-44e9-4726-a5be-fca90e38aaf5".to_string()], "Steve");
+        let launch = || prepare(&dir, &dir.join("instance"), "1.20.1", vec![scheme()], &identity).expect("setup");
+        let old = launch();
+        let new = launch();
+        assert_ne!(old.session_path, new.session_path);
+        // The old run's presence task cleans up after the new launch has begun.
+        fs::remove_file(&old.session_path).unwrap();
+        assert!(new.session_path.is_file());
+        assert!(new.jvm_args()[0].ends_with(&*new.session_path.to_string_lossy()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(new.session_path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -21,17 +21,6 @@ export function formatRam(mb: number) {
     return `${mb} MB`;
 }
 
-/** Recommended allocation for a machine with `systemRamMB`, capped at `capMB`. */
-export function recommendedRamFor(systemRamMB: number, capMB: number) {
-    let recommended = 4096;
-    if (systemRamMB >= 32000) recommended = 16384;
-    else if (systemRamMB >= 16000) recommended = 8192;
-    else if (systemRamMB >= 12000) recommended = 6144;
-    else if (systemRamMB >= 8000) recommended = 4096;
-    else recommended = Math.max(2048, systemRamMB - 2048);
-    return Math.min(recommended, capMB);
-}
-
 /**
  * One-line RAM slider: min label, track with snap ticks + handle, max label,
  * and an exact MB number input. Used by Settings → Game and instance settings

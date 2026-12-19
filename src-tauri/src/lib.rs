@@ -11,6 +11,7 @@ pub mod discord;
 pub mod domains;
 pub mod download;
 pub mod fs_utils;
+pub mod game_run;
 pub mod game_window;
 pub mod hotswap;
 pub mod hotswap_channel;
