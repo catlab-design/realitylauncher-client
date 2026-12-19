@@ -20,6 +20,7 @@ interface ExportInstanceModalProps {
 }
 
 const FORMATS = [
+    { id: "rlpack", title: "export_rlpack", desc: "export_rlpack_desc" },
     { id: "mrpack", title: "export_mrpack", desc: "export_mrpack_desc" },
     { id: "zip", title: "export_backup", desc: "export_backup_desc" },
 ] as const;
@@ -27,7 +28,7 @@ const FORMATS = [
 export function ExportInstanceModal({ instance, colors, language, onClose }: ExportInstanceModalProps) {
     const { t } = useTranslation(language);
     const m = useMotionPreset();
-    const [format, setFormat] = useState<ExportFormat>("mrpack");
+    const [format, setFormat] = useState<ExportFormat>("rlpack");
     const [name, setName] = useState(instance.name);
     const [version, setVersion] = useState("1.0.0");
     const [nodes, setNodes] = useState<ExportNode[] | null>(null);
@@ -120,7 +121,7 @@ export function ExportInstanceModal({ instance, colors, language, onClose }: Exp
                                     aria-checked={format === f.id}
                                     disabled={exporting}
                                     onClick={() => { playClick(); setFormat(f.id); }}
-                                    className="rounded-xl border-2 p-3 text-left transition-colors disabled:opacity-60"
+                                    className="rounded-xl border-2 p-3 text-left transition-colors first:col-span-2 disabled:opacity-60"
                                     style={{ borderColor: format === f.id ? colors.secondary : "transparent", backgroundColor: colors.surfaceContainerHighest }}
                                 >
                                     <span className="block text-sm font-medium" style={{ color: colors.onSurface }}>{t(f.title)}</span>
@@ -134,7 +135,7 @@ export function ExportInstanceModal({ instance, colors, language, onClose }: Exp
                                 <span className={label} style={{ color: colors.onSurface }}>{t("export_name")}</span>
                                 <input value={name} onChange={(e) => setName(e.target.value)} disabled={exporting} className={field} style={fieldStyle} />
                             </label>
-                            {format === "mrpack" && (
+                            {format !== "zip" && (
                                 <label className="w-28">
                                     <span className={label} style={{ color: colors.onSurface }}>{t("export_version")}</span>
                                     <input value={version} onChange={(e) => setVersion(e.target.value)} disabled={exporting} className={field} style={fieldStyle} />

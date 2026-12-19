@@ -30,6 +30,7 @@ mod launcher;
 mod mappings;
 mod mod_meta;
 mod modpack;
+mod rlpack;
 mod modrinth;
 mod op_guard;
 mod perf_tools;

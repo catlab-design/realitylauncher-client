@@ -238,7 +238,7 @@ export interface InstallProgress {
 
 export type JvmPreset = 'standard' | 'smooth' | 'throughput' | 'low-memory' | 'custom';
 
-export type ExportFormat = 'mrpack' | 'zip';
+export type ExportFormat = 'rlpack' | 'mrpack' | 'zip';
 
 export interface ExportNode {
   name: string;

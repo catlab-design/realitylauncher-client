@@ -37,3 +37,13 @@ const ERROR_KEYS: Record<string, TranslationKey> = {
 export function exportErrorText(error: unknown): TranslationKey | null {
     return ERROR_KEYS[errorText(error)] ?? null;
 }
+
+const IMPORT_ERROR_KEYS: Record<string, TranslationKey> = {
+    "pack-too-new": "import_pack_too_new",
+    "invalid-pack": "import_invalid_pack",
+};
+
+/** What an import error means, if it is a known one. */
+export function importErrorText(error: string): TranslationKey | null {
+    return IMPORT_ERROR_KEYS[error] ?? null;
+}

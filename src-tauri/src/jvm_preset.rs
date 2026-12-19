@@ -35,6 +35,11 @@ fn parse(name: Option<&str>, arguments: Option<&str>) -> Option<Choice> {
     })
 }
 
+/// A preset that means the same on every PC, unlike typed arguments.
+pub fn is_built_in(name: &str) -> bool {
+    matches!(parse(Some(name), None), Some(Choice::Preset(_)))
+}
+
 /// The instance's choice, else the launcher's. Arguments stored before presets
 /// existed count as custom.
 fn choose(instance: &GameInstance, config: &LauncherConfig) -> Choice {

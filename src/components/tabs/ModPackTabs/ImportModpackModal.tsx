@@ -2,6 +2,7 @@ import React, { type MouseEvent } from "react";
 import { motion } from "framer-motion";
 import { Icons } from "../../ui/Icons";
 import { useTranslation } from "../../../hooks/useTranslation";
+import realityIcon from "../../../assets/r.svg";
 import modrinthIcon from "../../../assets/modrinth.svg";
 import curseforgeIcon from "../../../assets/curseforge.svg";
 import { Portal } from "../../ui/Portal";
@@ -155,6 +156,16 @@ export function ImportModpackModal({
                         </motion.div>
 
                         <div className="grid grid-cols-2 gap-4">
+                            <div
+                                className="col-span-2 p-4 rounded-2xl flex items-center gap-4"
+                                style={{ backgroundColor: colors.surfaceContainer }}
+                            >
+                                <BrandMark src={realityIcon} color={colors.secondary} />
+                                <div>
+                                    <div className="text-base font-bold leading-tight" style={{ color: colors.onSurface }}>Reality</div>
+                                    <div className="text-sm mt-0.5" style={{ color: colors.onSurfaceVariant }}>{t('rlpack_desc')}</div>
+                                </div>
+                            </div>
                             <div
                                 className="p-4 rounded-2xl flex items-center gap-4 transition-all hover:bg-black/5 active:scale-[0.98] cursor-pointer"
                                 style={{ backgroundColor: colors.surfaceContainer }}

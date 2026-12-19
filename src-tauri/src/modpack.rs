@@ -113,7 +113,7 @@ pub struct ModpackInstallResult {
 }
 
 impl ModpackInstallResult {
-    fn fail(error: impl Into<String>) -> Self {
+    pub(crate) fn fail(error: impl Into<String>) -> Self {
         Self {
             ok: false,
             error: Some(error.into()),
@@ -243,6 +243,7 @@ pub async fn modpack_install(app: tauri::AppHandle, file_path: String) -> Modpac
         .to_lowercase();
 
     match ext.as_str() {
+        "rlpack" => crate::rlpack::install(&app, &file_path).await,
         "mrpack" => install_mrpack(&app, &file_path).await,
         "zip" if is_prism_zip(&file_path) => install_prism_instance(&app, &file_path).await,
         "zip" => install_cf_modpack(&app, &file_path).await,
@@ -262,14 +263,14 @@ struct InstallProgress {
     total: Option<u32>,
 }
 
-fn emit_progress(app: &tauri::AppHandle, stage: &str, message: &str, percent: u32) {
+pub(crate) fn emit_progress(app: &tauri::AppHandle, stage: &str, message: &str, percent: u32) {
     emit_progress_counted(app, stage, message, percent, None, None);
 }
 
 
 
 
-fn emit_progress_counted(
+pub(crate) fn emit_progress_counted(
     app: &tauri::AppHandle,
     stage: &str,
     message: &str,
@@ -1574,6 +1575,17 @@ pub async fn instances_pre_install(file_path: String) -> PreInstallResult {
             }
         }
     };
+
+    if let Ok(manifest) = crate::rlpack::read_manifest(&mut archive) {
+        return PreInstallResult {
+            ok: true,
+            name: manifest.name,
+            version: manifest.version,
+            loaders: manifest.loader.map(|l| format!("{:?}", l.kind).to_lowercase()).into_iter().collect(),
+            files_count: manifest.files.len() as u32,
+            error: None,
+        };
+    }
 
     if let Ok(mut entry) = archive.by_name("modrinth.index.json") {
         let mut content = String::new();

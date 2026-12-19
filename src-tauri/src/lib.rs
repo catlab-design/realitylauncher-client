@@ -31,6 +31,7 @@ pub mod launcher;
 pub mod mappings;
 pub mod mod_meta;
 pub mod modpack;
+pub mod rlpack;
 pub mod modrinth;
 pub mod op_guard;
 pub mod perf_tools;

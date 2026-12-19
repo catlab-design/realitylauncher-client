@@ -21,6 +21,7 @@ import { useProgressStore } from "../../store/progressStore";
 import { useLaunchStore } from "../../store/launchStore";
 import { useInstances } from "../../hooks/useInstances";
 import { useFileDrop } from "../../hooks/useFileDrop";
+import { importErrorText } from "../../lib/export";
 import { hasExtension, shortList } from "../../lib/files";
 import { useUiStore } from "../../store/uiStore";
 import { useAuthStore } from "../../store/authStore";
@@ -455,7 +456,8 @@ export function ModPack({
             } else {
                 const errMsg = typeof result?.error === 'string' ? result.error : '';
                 if (errMsg && !isCancellationError(errMsg)) {
-                    toast.error(errMsg);
+                    const known = importErrorText(errMsg);
+                    toast.error(known ? t(known) : errMsg);
                 }
             }
         } catch (error: any) {
@@ -471,7 +473,7 @@ export function ModPack({
     };
 
     const isDragging = useFileDrop(isActive && showImportModal, (paths) => {
-        const pack = paths.find((path) => hasExtension(path, [".mrpack", ".zip"]));
+        const pack = paths.find((path) => hasExtension(path, [".rlpack", ".mrpack", ".zip"]));
         if (pack) void handleImportModpack(pack);
         else toast.error(t('drag_mrpack_zip'));
     });
@@ -1096,7 +1098,7 @@ export function ModPack({
                                         </svg>
                                         <div className="flex-1 min-w-0">
                                             <div className="font-semibold text-[15px]">{t('import')}</div>
-                                            <div className="text-[13px] truncate" style={{ color: colors.onSurfaceVariant }}>.mrpack / .zip</div>
+                                            <div className="text-[13px] truncate" style={{ color: colors.onSurfaceVariant }}>.rlpack / .mrpack / .zip</div>
                                         </div>
                                     </button>
                                                                         <button

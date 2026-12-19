@@ -172,7 +172,7 @@ pub async fn browse_icon() -> Result<Option<String>, String> {
 pub async fn browse_modpack() -> Result<Option<String>, String> {
     let result = tokio::task::spawn_blocking(move || {
         rfd::FileDialog::new()
-            .add_filter("Modpack Files", &["mrpack", "zip"])
+            .add_filter("Modpack Files", &["rlpack", "mrpack", "zip"])
             .add_filter("All Files", &["*"])
             .pick_file()
             .map(|p| dunce::simplified(&p).to_string_lossy().to_string())

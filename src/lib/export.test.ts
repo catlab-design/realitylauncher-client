@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { exportErrorText, initialPaths, leafPaths, selectionSize, selectionState } from "./export";
+import { exportErrorText, importErrorText, initialPaths, leafPaths, selectionSize, selectionState } from "./export";
 import type { ExportNode } from "../types/launcher";
 
 const file = (path: string, size: number, ticked = true): ExportNode => ({ name: path, path, type: "file", size, ticked });
@@ -28,4 +28,10 @@ test("known errors get their own message", () => {
     expect(exportErrorText("game-running")).toBe("export_game_running");
     expect(exportErrorText(new Error("busy"))).toBe("boost_busy");
     expect(exportErrorText("a.txt: denied")).toBeNull();
+});
+
+test("pack errors tell the player what to do", () => {
+    expect(importErrorText("pack-too-new")).toBe("import_pack_too_new");
+    expect(importErrorText("invalid-pack")).toBe("import_invalid_pack");
+    expect(importErrorText("File not found")).toBeNull();
 });

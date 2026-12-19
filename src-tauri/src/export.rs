@@ -1,4 +1,4 @@
-//! Instance export: a shareable `.mrpack` or a Prism-style `.zip` backup.
+//! Instance export: the launcher's own `.rlpack`, a shareable `.mrpack` or a Prism-style `.zip` backup.
 
 use crate::instances::{get_instance_dir, GameInstance, LoaderType};
 use crate::modpack::{safe_instance_path, ModpackFile, MrpackIndex};
@@ -28,7 +28,7 @@ const LINKABLE: &[&str] = &["mods/", "resourcepacks/", "shaderpacks/"];
 const MODRINTH_CDN: &str = "https://cdn.modrinth.com/";
 const LOOKUP_CHUNK: usize = 500;
 
-fn never_exported(rel: &str) -> bool {
+pub(crate) fn never_exported(rel: &str) -> bool {
     let lower = rel.to_lowercase();
     let mut parts = lower.split('/');
     if parts.clone().next().is_some_and(|top| NEVER_AT_TOP.contains(&top)) {
@@ -146,10 +146,10 @@ fn collect(instance_dir: &Path, paths: &[String], destination: &Path) -> BTreeMa
 }
 
 /// A file Modrinth hosts.
-struct Link {
-    sha1: String,
-    url: String,
-    size: u64,
+pub(crate) struct Link {
+    pub sha1: String,
+    pub url: String,
+    pub size: u64,
 }
 
 /// Reads `/version_files`: SHA-512 → the matching file of the matching version.
@@ -194,30 +194,39 @@ async fn find_links(hashes: &[String]) -> Result<HashMap<String, Link>, String> 
     Ok(links)
 }
 
-fn sha512_of(path: &Path) -> Result<String, String> {
+fn sha512_of(path: &Path, cancel: &AtomicBool) -> Result<String, String> {
     use sha2::Digest;
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut hasher = sha2::Sha512::new();
-    std::io::copy(&mut file, &mut hasher).map_err(|e| e.to_string())?;
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err("cancelled".into());
+        }
+        match file.read(&mut buffer).map_err(|e| e.to_string())? {
+            0 => break,
+            read => hasher.update(&buffer[..read]),
+        }
+    }
     Ok(hex::encode(hasher.finalize()))
 }
 
-enum Source {
+pub(crate) enum Source {
     File(PathBuf),
     Bytes(Vec<u8>),
 }
 
 /// Archive name → content.
-type Entries = Vec<(String, Source)>;
+pub(crate) type Entries = Vec<(String, Source)>;
 
-struct PackInfo {
-    name: String,
-    version: String,
-    minecraft: String,
-    loader: LoaderType,
+pub(crate) struct PackInfo {
+    pub name: String,
+    pub version: String,
+    pub minecraft: String,
+    pub loader: LoaderType,
     /// The plain build, without a Minecraft prefix. `None` only for vanilla.
-    loader_version: Option<String>,
-    icon: Option<Vec<u8>>,
+    pub loader_version: Option<String>,
+    pub icon: Option<Vec<u8>>,
 }
 
 fn mrpack_entries(
@@ -320,7 +329,7 @@ fn is_packed(name: &str) -> bool {
 
 /// Writes next to `destination` and renames at the end, so a failed or
 /// cancelled export leaves nothing behind and an older file stays as it was.
-fn write_zip(
+pub(crate) fn write_zip(
     destination: &Path,
     entries: Entries,
     cancel: &AtomicBool,
@@ -394,6 +403,7 @@ fn icon_png(instance_dir: &Path) -> Option<Vec<u8>> {
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ExportFormat {
+    Rlpack,
     Mrpack,
     Zip,
 }
@@ -401,6 +411,7 @@ pub enum ExportFormat {
 impl ExportFormat {
     fn extension(self) -> &'static str {
         match self {
+            ExportFormat::Rlpack => "rlpack",
             ExportFormat::Mrpack => "mrpack",
             ExportFormat::Zip => "zip",
         }
@@ -545,6 +556,7 @@ pub async fn instance_export(app: tauri::AppHandle, options: ExportOptions) -> R
         log::warn!("[Export] Loader version not resolved: {e}");
         "loader-version-unknown".to_string()
     })?;
+    let source = instance.clone();
     let prefix = format!("{}-", instance.minecraft_version);
     let info = PackInfo {
         name: options.name,
@@ -561,29 +573,39 @@ pub async fn instance_export(app: tauri::AppHandle, options: ExportOptions) -> R
     let mut offline = false;
     let (entries, linked) = match options.format {
         ExportFormat::Zip => (prism_entries(info, files)?, 0),
-        ExportFormat::Mrpack => {
-            let linkable: Vec<(String, PathBuf)> = files
+        ExportFormat::Mrpack | ExportFormat::Rlpack => {
+            let linkable = |rel: &str| LINKABLE.iter().any(|dir| rel.starts_with(dir)) && is_packed(rel);
+            // A .rlpack lists the hash of every file, not only of those that may be links.
+            let every = matches!(options.format, ExportFormat::Rlpack);
+            let hashed: Vec<(String, PathBuf)> = files
                 .iter()
-                .filter(|(rel, _)| LINKABLE.iter().any(|dir| rel.starts_with(dir)) && is_packed(rel))
+                .filter(|(rel, _)| every || linkable(rel))
                 .map(|(rel, path)| (rel.clone(), path.clone()))
                 .collect();
             let flag = running.0.clone();
             let hashes = tokio::task::spawn_blocking(move || {
-                linkable
+                hashed
                     .into_iter()
-                    .take_while(|_| !flag.load(Ordering::SeqCst))
-                    .filter_map(|(rel, path)| Some((rel, sha512_of(&path).ok()?)))
-                    .collect::<BTreeMap<_, _>>()
+                    .map(|(rel, path)| {
+                        let sha512 = sha512_of(&path, &flag).map_err(|e| if e == "cancelled" { e } else { format!("{rel}: {e}") })?;
+                        Ok((rel, sha512))
+                    })
+                    .collect::<Result<BTreeMap<_, _>, String>>()
             })
             .await
-            .map_err(|e| e.to_string())?;
-            let wanted: Vec<String> = hashes.values().cloned().collect();
+            .map_err(|e| e.to_string())??;
+            let wanted: Vec<String> =
+                hashes.iter().filter(|(rel, _)| linkable(rel)).map(|(_, sha512)| sha512.clone()).collect();
             let links = find_links(&wanted).await.unwrap_or_else(|e| {
                 log::warn!("[Export] Modrinth lookup failed, packing every file: {e}");
                 offline = true;
                 HashMap::new()
             });
-            mrpack_entries(info, files, &hashes, &links)?
+            if every {
+                crate::rlpack::entries(info, &source, files, &hashes, &links)?
+            } else {
+                mrpack_entries(info, files, &hashes, &links)?
+            }
         }
     };
 
