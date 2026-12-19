@@ -903,8 +903,11 @@ async fn install_cf_modpack(app: &tauri::AppHandle, file_path: &str) -> ModpackI
     let client = crate::http_client::HTTP_CLIENT.clone();
     let resolved: Vec<_> = {
         use futures_util::StreamExt;
-        futures_util::stream::iter(&manifest.files)
-            .map(|entry| resolve_cf_file(&client, entry, &instance_dir))
+        futures_util::stream::iter(manifest.files.clone())
+            .map(|entry| {
+                let (client, instance_dir) = (client.clone(), instance_dir.clone());
+                async move { resolve_cf_file(&client, &entry, &instance_dir).await }
+            })
             .buffer_unordered(crate::config::get_max_concurrent_downloads())
             .take_while(|_| std::future::ready(!cancel.is_cancelled()))
             .collect()
