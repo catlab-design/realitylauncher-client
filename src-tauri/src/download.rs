@@ -6,9 +6,25 @@ use std::time::Duration;
 
 use sha1::Digest as Sha1Digest;
 
-/// Upper bound for waiting on response *headers*. The body stream is left
-/// unbounded — large modpack/JAR downloads legitimately take minutes.
+/// Upper bound for waiting on response *headers*. The body has no total limit —
+/// large modpack/JAR downloads legitimately take minutes — only an idle one.
 const RESPONSE_HEADER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// How long the body may go without a single byte before the attempt fails.
+const BODY_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+async fn next_chunk<S, B, E>(stream: &mut S, idle: Duration) -> Result<Option<B>, String>
+where
+    S: futures_util::Stream<Item = Result<B, E>> + Unpin,
+    E: std::fmt::Display,
+{
+    use futures_util::StreamExt;
+    tokio::time::timeout(idle, stream.next())
+        .await
+        .map_err(|_| format!("HTTP_STATUS:0 No data for {} s", idle.as_secs()))?
+        .transpose()
+        .map_err(|e| format!("HTTP_STATUS:0 Read error: {e}"))
+}
 
 /// Configuration for batch downloads.
 #[derive(Debug, Clone)]
@@ -338,13 +354,10 @@ async fn download_file_once(
     let mut stream = resp.bytes_stream();
     let mut size: u64 = 0;
 
-    use futures_util::StreamExt;
-
     match hash_info {
         Some((HashVariant::Sha1, ref expected)) => {
             let mut hasher = sha1::Sha1::new();
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|e| format!("HTTP_STATUS:0 Read error: {e}"))?;
+            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
                 file.write_all(&chunk)
                     .map_err(|e| format!("Write error: {e}"))?;
                 size += chunk.len() as u64;
@@ -358,8 +371,7 @@ async fn download_file_once(
         }
         Some((HashVariant::Sha256, ref expected)) => {
             let mut hasher = sha2::Sha256::new();
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|e| format!("HTTP_STATUS:0 Read error: {e}"))?;
+            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
                 file.write_all(&chunk)
                     .map_err(|e| format!("Write error: {e}"))?;
                 size += chunk.len() as u64;
@@ -373,8 +385,7 @@ async fn download_file_once(
         }
         Some((HashVariant::Sha512, ref expected)) => {
             let mut hasher = sha2::Sha512::new();
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|e| format!("HTTP_STATUS:0 Read error: {e}"))?;
+            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
                 file.write_all(&chunk)
                     .map_err(|e| format!("Write error: {e}"))?;
                 size += chunk.len() as u64;
@@ -387,8 +398,7 @@ async fn download_file_once(
             }
         }
         None => {
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|e| format!("HTTP_STATUS:0 Read error: {e}"))?;
+            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
                 file.write_all(&chunk)
                     .map_err(|e| format!("Write error: {e}"))?;
                 size += chunk.len() as u64;
@@ -436,6 +446,17 @@ fn is_missing_on_server(err: &str) -> bool {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[tokio::test]
+    async fn a_body_that_stops_sending_fails_instead_of_hanging() {
+        use futures_util::{stream, StreamExt};
+        let mut body = stream::iter([Ok::<_, String>(vec![1u8])]).chain(stream::pending());
+        let idle = Duration::from_millis(50);
+        assert_eq!(next_chunk(&mut body, idle).await, Ok(Some(vec![1u8])));
+        let second = tokio::time::timeout(Duration::from_secs(2), next_chunk(&mut body, idle));
+        let error = second.await.expect("still waiting").unwrap_err();
+        assert!(!is_permanent_http(&error), "must be retried: {error}");
+    }
 
     #[test]
     fn test_is_permanent_http_400_series() {

@@ -1230,6 +1230,7 @@ export const enTranslations = {
     boost_unsupported: "Not available for this version and loader yet",
     boost_loader_old: "Needs loader {needs} or newer",
     boost_conflict: "Doesn't work with {name}",
+    boost_rejected: "{name} doesn't work with the version of {mod} in this set",
     boost_conflict_update: "Update {name} to {version} or newer first",
     boost_conflict_update_above: "Update {name} to a version newer than {version} first",
     boost_game_running: "Close the game first",

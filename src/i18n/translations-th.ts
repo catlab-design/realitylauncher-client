@@ -1236,6 +1236,7 @@ export const thTranslations = {
     boost_unsupported: "ยังไม่รองรับเวอร์ชันและ Loader นี้",
     boost_loader_old: "ต้องใช้ Loader {needs} ขึ้นไป",
     boost_conflict: "ใช้ร่วมกับ {name} ไม่ได้",
+    boost_rejected: "{name} ใช้กับ {mod} เวอร์ชันในชุดนี้ไม่ได้",
     boost_conflict_update: "อัปเดต {name} เป็น {version} ขึ้นไปก่อน",
     boost_conflict_update_above: "อัปเดต {name} ให้ใหม่กว่า {version} ก่อน",
     boost_game_running: "ปิดเกมก่อน",

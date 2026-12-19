@@ -46,6 +46,8 @@ describe("boostBlockText", () => {
     test("covers the other reasons", () => {
         expect(boostBlockText({ code: "loader-too-old", needs: "0.16.0" })).toEqual(["boost_loader_old", { needs: "0.16.0" }]);
         expect(boostBlockText({ code: "game-running" })[0]).toBe("boost_game_running");
+        expect(boostBlockText({ code: "rejected-by", name: "Addon", modName: "Sodium" }))
+            .toEqual(["boost_rejected", { name: "Addon", mod: "Sodium" }]);
         expect(boostBlockText({ code: "unsupported" })[0]).toBe("boost_unsupported");
     });
 });

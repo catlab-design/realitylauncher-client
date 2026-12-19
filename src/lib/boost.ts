@@ -22,6 +22,8 @@ export function boostBlockText(reason: BoostBlockReason): [TranslationKey, Recor
             if (rule.startsWith("<")) return ["boost_conflict_update", { name, version: rule.slice(1) }];
             return ["boost_conflict", { name }];
         }
+        case "rejected-by":
+            return ["boost_rejected", { name: reason.name, mod: reason.modName }];
         default:
             return ["boost_unsupported"];
     }

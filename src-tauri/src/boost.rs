@@ -47,6 +47,16 @@ pub struct CatalogMod {
     pub sha512: String,
     /// Mod ID to `*`, `<X` or `<=X`: versions the jar itself refuses to run with.
     pub conflicts: BTreeMap<String, String>,
+    /// Set for a mod that only makes sense next to others; left out otherwise.
+    #[serde(default)]
+    pub only_if: Option<OnlyIf>,
+}
+
+/// The set is adding the mod `adding`, and the player has the mod `has`.
+#[derive(Deserialize, Clone)]
+pub struct OnlyIf {
+    pub adding: String,
+    pub has: String,
 }
 
 pub fn catalog() -> &'static [CatalogRow] {
@@ -95,6 +105,8 @@ pub enum BlockReason {
     GameRunning,
     LoaderTooOld { needs: String },
     Conflict { name: String, rule: String },
+    /// The player's mod `name` refuses the version of `mod_name` in the set.
+    RejectedBy { name: String, mod_name: String },
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -110,6 +122,30 @@ pub struct InstalledJar {
     pub name: String,
     pub version: Option<String>,
     pub enabled: bool,
+    pub rejects: Vec<(String, Rejection)>,
+}
+
+/// Versions of another mod that a jar refuses to run with.
+pub enum Rejection {
+    /// Fabric `breaks`: any of these predicates matches.
+    Fabric(Vec<String>),
+    /// Forge `incompatible` dependency: inside this range.
+    Inside(String),
+    /// Any other Forge dependency: outside this range.
+    Outside(String),
+}
+
+impl Rejection {
+    fn hits(&self, version: &str) -> bool {
+        match self {
+            Self::Fabric(rules) => rules.iter().any(|rule| {
+                rule.split_whitespace()
+                    .all(|term| fabric_term_matches(version, term))
+            }),
+            Self::Inside(range) => maven_range_contains(range, version),
+            Self::Outside(range) => !maven_range_contains(range, version),
+        }
+    }
 }
 
 pub fn scan_mods(instance_dir: &Path) -> Vec<InstalledJar> {
@@ -135,33 +171,41 @@ fn read_jar(path: &Path) -> Option<InstalledJar> {
             name: "OptiFine".into(),
             version: None,
             enabled,
+            rejects: Vec::new(),
         });
     }
 
     let mut zip = zip::ZipArchive::new(std::fs::File::open(path).ok()?).ok()?;
-    let (ids, name, version) = if let Some(text) = read_zip_text(&mut zip, "fabric.mod.json") {
+    let (ids, name, version, rejects) = if let Some(text) = read_zip_text(&mut zip, "fabric.mod.json")
+    {
         fabric_metadata(&text)?
     } else if let Some(text) = read_zip_text(&mut zip, "quilt.mod.json") {
         quilt_metadata(&text)?
     } else {
         let text = read_zip_text(&mut zip, "META-INF/neoforge.mods.toml")
             .or_else(|| read_zip_text(&mut zip, "META-INF/mods.toml"))?;
-        let (ids, name, version) = forge_metadata(&text)?;
+        let (ids, name, version, rejects) = forge_metadata(&text)?;
         let version = match version {
             Some(v) if v.contains("${file.jarVersion}") => manifest_version(&mut zip),
             other => other,
         };
-        (ids, name, version)
+        (ids, name, version, rejects)
     };
     Some(InstalledJar {
         name: name.unwrap_or_else(|| ids[0].clone()),
         ids,
         version,
         enabled,
+        rejects,
     })
 }
 
-type Metadata = (Vec<String>, Option<String>, Option<String>);
+type Metadata = (
+    Vec<String>,
+    Option<String>,
+    Option<String>,
+    Vec<(String, Rejection)>,
+);
 
 fn text_field(value: &serde_json::Value, key: &str) -> Option<String> {
     value.get(key)?.as_str().map(String::from)
@@ -173,7 +217,26 @@ fn fabric_metadata(text: &str) -> Option<Metadata> {
     if let Some(provides) = json.get("provides").and_then(|v| v.as_array()) {
         ids.extend(provides.iter().filter_map(|v| v.as_str().map(String::from)));
     }
-    Some((ids, text_field(&json, "name"), text_field(&json, "version")))
+    let rules = |value: &serde_json::Value| match value {
+        serde_json::Value::Array(all) => all
+            .iter()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect(),
+        other => other.as_str().map(String::from).into_iter().collect(),
+    };
+    let rejects = json
+        .get("breaks")
+        .and_then(|v| v.as_object())
+        .into_iter()
+        .flatten()
+        .map(|(id, value)| (id.clone(), Rejection::Fabric(rules(value))))
+        .collect();
+    Some((
+        ids,
+        text_field(&json, "name"),
+        text_field(&json, "version"),
+        rejects,
+    ))
 }
 
 fn quilt_metadata(text: &str) -> Option<Metadata> {
@@ -184,22 +247,35 @@ fn quilt_metadata(text: &str) -> Option<Metadata> {
         vec![text_field(loader, "id")?],
         name,
         text_field(loader, "version"),
+        Vec::new(),
     ))
 }
 
-/// Reads the `[[mods]]` tables only: `[[dependencies.*]]` tables have `modId`
-/// keys too, and those mods are not in this jar.
+#[derive(Default)]
+struct ForgeDependency {
+    id: String,
+    range: String,
+    kind: String,
+}
+
+/// `[[mods]]` tables name the mods in this jar; `[[dependencies.*]]` tables have
+/// `modId` keys too, but those are other mods.
 fn forge_metadata(text: &str) -> Option<Metadata> {
     let (mut ids, mut name, mut version) = (Vec::new(), None, None);
     let mut in_mods = false;
+    let mut in_dependencies = false;
+    let mut dependencies: Vec<ForgeDependency> = Vec::new();
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
-            in_mods = line
-                .trim_start_matches('[')
-                .trim_start()
+            let table = line.trim_start_matches('[').trim_start();
+            in_mods = table
                 .strip_prefix("mods")
                 .is_some_and(|rest| rest.trim_start().starts_with(']'));
+            in_dependencies = table.starts_with("dependencies");
+            if in_dependencies {
+                dependencies.push(ForgeDependency::default());
+            }
         } else if in_mods {
             if let Some(id) = toml_str(line, "modId") {
                 ids.push(id);
@@ -208,9 +284,28 @@ fn forge_metadata(text: &str) -> Option<Metadata> {
             } else if version.is_none() {
                 version = toml_str(line, "version");
             }
+        } else if let (true, Some(dependency)) = (in_dependencies, dependencies.last_mut()) {
+            for (key, field) in [
+                ("modId", &mut dependency.id),
+                ("versionRange", &mut dependency.range),
+                ("type", &mut dependency.kind),
+            ] {
+                if let Some(value) = toml_str(line, key) {
+                    *field = value;
+                }
+            }
         }
     }
-    (!ids.is_empty()).then_some((ids, name, version))
+    let rejects = dependencies
+        .into_iter()
+        .filter(|d| !d.kind.eq_ignore_ascii_case("discouraged"))
+        .map(|d| {
+            let incompatible = d.kind.eq_ignore_ascii_case("incompatible");
+            let wrap = if incompatible { Rejection::Inside } else { Rejection::Outside };
+            (d.id, wrap(d.range))
+        })
+        .collect();
+    (!ids.is_empty()).then_some((ids, name, version, rejects))
 }
 
 fn manifest_version(zip: &mut zip::ZipArchive<std::fs::File>) -> Option<String> {
@@ -220,22 +315,24 @@ fn manifest_version(zip: &mut zip::ZipArchive<std::fs::File>) -> Option<String> 
         .map(|v| v.trim().to_string())
 }
 
-/// Orders versions the way mod loaders do: build metadata after `+` is ignored
-/// and a pre-release sorts before its release. `None` if the core is not numeric.
-fn compare_versions(a: &str, b: &str) -> Option<Ordering> {
-    let split = |v: &str| -> Option<(Vec<u64>, Option<String>)> {
-        let v = v.trim().split('+').next()?.trim_start_matches('v');
-        let (core, suffix) = match v.split_once('-') {
-            Some((core, suffix)) => (core, Some(suffix.to_string())),
-            None => (v, None),
-        };
-        let numbers = core
-            .split('.')
-            .map(|part| part.parse().ok())
-            .collect::<Option<Vec<u64>>>()?;
-        Some((numbers, suffix))
+/// Numeric core and pre-release suffix; build metadata after `+` is ignored.
+fn parse_version(v: &str) -> Option<(Vec<u64>, Option<String>)> {
+    let v = v.trim().split('+').next()?.trim_start_matches('v');
+    let (core, suffix) = match v.split_once('-') {
+        Some((core, suffix)) => (core, Some(suffix.to_string())),
+        None => (v, None),
     };
-    let ((mut a, a_suffix), (mut b, b_suffix)) = (split(a)?, split(b)?);
+    let numbers = core
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect::<Option<Vec<u64>>>()?;
+    Some((numbers, suffix))
+}
+
+/// Orders versions the way mod loaders do: a pre-release sorts before its
+/// release. `None` if the core is not numeric.
+fn compare_versions(a: &str, b: &str) -> Option<Ordering> {
+    let ((mut a, a_suffix), (mut b, b_suffix)) = (parse_version(a)?, parse_version(b)?);
     let len = a.len().max(b.len());
     a.resize(len, 0);
     b.resize(len, 0);
@@ -265,6 +362,68 @@ fn compare_suffixes(a: &str, b: &str) -> Ordering {
     }
 }
 
+/// One term of a Fabric version predicate, such as `>=1.2`, `~0.6.0-` or `1.x`.
+fn fabric_term_matches(version: &str, term: &str) -> bool {
+    let same_start = |limit: &str, parts: usize| {
+        let start = |v| {
+            let mut numbers = parse_version(v)?.0;
+            numbers.resize(parts, 0);
+            Some(numbers)
+        };
+        start(version).is_some_and(|numbers| Some(numbers) == start(limit))
+    };
+    let order = |limit| compare_versions(version, limit);
+    let at_least = |limit| order(limit).is_some_and(|o| o != Ordering::Less);
+    let split = term.find(|c: char| !"<>=~^".contains(c));
+    let (operator, limit) = term.split_at(split.unwrap_or(term.len()));
+    match operator {
+        ">=" => at_least(limit),
+        "<=" => order(limit).is_some_and(|o| o != Ordering::Greater),
+        ">" => order(limit) == Some(Ordering::Greater),
+        "<" => order(limit) == Some(Ordering::Less),
+        "~" => at_least(limit) && same_start(limit, 2),
+        "^" => at_least(limit) && same_start(limit, 1),
+        _ => {
+            let fixed: Vec<&str> = limit
+                .split('.')
+                .take_while(|part| !matches!(*part, "x" | "X" | "*"))
+                .collect();
+            if fixed.len() == limit.split('.').count() {
+                order(limit) == Some(Ordering::Equal)
+            } else {
+                fixed.is_empty() || same_start(&fixed.join("."), fixed.len())
+            }
+        }
+    }
+}
+
+/// Maven range as Forge reads it. A bare version is only a recommendation, and a
+/// bound that cannot be compared counts as met.
+fn maven_range_contains(range: &str, version: &str) -> bool {
+    let mut rest = range.trim();
+    if !rest.starts_with(['[', '(']) {
+        return true;
+    }
+    while let Some(start) = rest.find(['[', '(']) {
+        let Some(end) = rest[start..].find([']', ')']).map(|i| start + i) else {
+            return true;
+        };
+        let (open, close) = (&rest[start..=start], &rest[end..=end]);
+        let inner = &rest[start + 1..end];
+        let (low, high) = inner.split_once(',').unwrap_or((inner, inner));
+        let meets = |bound: &str, wanted: Ordering, inclusive: bool| {
+            bound.trim().is_empty()
+                || compare_versions(version, bound)
+                    .map_or(true, |o| o == wanted || (inclusive && o == Ordering::Equal))
+        };
+        if meets(low, Ordering::Greater, open == "[") && meets(high, Ordering::Less, close == "]") {
+            return true;
+        }
+        rest = &rest[end + 1..];
+    }
+    false
+}
+
 /// `rule` is `*`, `<X` or `<=X`. A version that cannot be compared counts as a
 /// conflict: a wrong "fine" would stop the game from starting.
 pub fn conflicts_with(version: Option<&str>, rule: &str) -> bool {
@@ -281,16 +440,19 @@ pub fn conflicts_with(version: Option<&str>, rule: &str) -> bool {
     }
 }
 
-/// An empty or `latest` version is resolved to the newest one at launch.
+/// An empty, `latest` or `recommended` version is resolved at launch.
 pub fn loader_ok(current: Option<&str>, minecraft: &str, min: &str) -> bool {
     let current = current.unwrap_or("").trim();
-    if current.is_empty() || current == "latest" {
-        return true;
-    }
     let current = current
         .strip_prefix(minecraft)
         .and_then(|rest| rest.strip_prefix('-'))
         .unwrap_or(current);
+    if matches!(
+        current.to_ascii_lowercase().as_str(),
+        "" | "latest" | "recommended"
+    ) {
+        return true;
+    }
     compare_versions(current, min).is_some_and(|order| order != Ordering::Less)
 }
 
@@ -299,7 +461,7 @@ pub fn plan_for(
     jars: &[InstalledJar],
     loader_version: Option<&str>,
 ) -> BoostPlan {
-    let mods: Vec<PlannedMod> = row
+    let mut mods: Vec<PlannedMod> = row
         .mods
         .iter()
         .map(|m| {
@@ -322,6 +484,23 @@ pub fn plan_for(
             }
         })
         .collect();
+
+    let adding = |id: &str| {
+        mods.iter()
+            .any(|m| m.id == id && m.state == ModState::Add)
+    };
+    let has = |id: &String| jars.iter().any(|jar| jar.enabled && jar.ids.contains(id));
+    let left_out: Vec<&str> = row
+        .mods
+        .iter()
+        .filter(|m| {
+            m.only_if
+                .as_ref()
+                .is_some_and(|only| !adding(&only.adding) || !has(&only.has))
+        })
+        .map(|m| m.id.as_str())
+        .collect();
+    mods.retain(|m| m.state != ModState::Add || !left_out.contains(&m.id.as_str()));
 
     let blocked = if !loader_ok(loader_version, &row.minecraft, &row.min_loader) {
         Some(BlockReason::LoaderTooOld {
@@ -352,16 +531,32 @@ fn find_conflict(
     if let Some(jar) = enabled().find(|jar| jar.ids.iter().any(is_renderer)) {
         return Some(conflict(jar, "*"));
     }
-    row.mods
-        .iter()
-        .zip(mods)
-        .filter(|(_, planned)| planned.state == ModState::Add)
-        .flat_map(|(m, _)| &m.conflicts)
-        .find_map(|(id, rule)| {
-            enabled()
-                .find(|jar| jar.ids.contains(id) && conflicts_with(jar.version.as_deref(), rule))
-                .map(|jar| conflict(jar, rule))
+    let adding = || {
+        row.mods.iter().filter(|m| {
+            mods.iter()
+                .any(|planned| planned.id == m.id && planned.state == ModState::Add)
         })
+    };
+    let rejected_by_set = adding().flat_map(|m| &m.conflicts).find_map(|(id, rule)| {
+        enabled()
+            .find(|jar| jar.ids.contains(id) && conflicts_with(jar.version.as_deref(), rule))
+            .map(|jar| conflict(jar, rule))
+    });
+    rejected_by_set.or_else(|| {
+        adding().find_map(|m| {
+            let rejects = |jar: &&InstalledJar| {
+                jar.rejects
+                    .iter()
+                    .any(|(id, rule)| *id == m.id && rule.hits(&m.version))
+            };
+            enabled()
+                .find(rejects)
+                .map(|jar| BlockReason::RejectedBy {
+                    name: jar.name.clone(),
+                    mod_name: m.name.clone(),
+                })
+        })
+    })
 }
 
 /// What an install added, kept in `.reality/boost.json` so it can be removed.
@@ -648,23 +843,36 @@ fn own_instance(instance_id: &str) -> Result<GameInstance, String> {
     Ok(instance)
 }
 
-fn fits_after_change(old: (&str, &str), new: (&str, &str)) -> bool {
+fn fits_after_change(
+    rows: &[CatalogRow],
+    old: (&str, &str),
+    new: (&str, &str),
+    loader_version: Option<&str>,
+) -> bool {
+    let (minecraft, loader) = new;
     old == new
+        && find_row(rows, loader, minecraft)
+            .map_or(true, |row| loader_ok(loader_version, minecraft, &row.min_loader))
 }
 
-/// Called before an instance changes Minecraft version or loader: the set was
-/// picked for the old pair, so it is removed rather than left to crash the game.
+/// Called before an instance changes Minecraft version, loader or loader version:
+/// a set that no longer fits is removed rather than left to crash the game.
 pub fn before_version_change(
     instance: &GameInstance,
     minecraft: &str,
     loader: &LoaderType,
+    loader_version: Option<&str>,
 ) -> Result<(), String> {
     let dir = get_instance_dir(&instance.id);
     let old = (
         instance.minecraft_version.as_str(),
         loader_name(&instance.loader),
     );
-    if fits_after_change(old, (minecraft, loader_name(loader))) {
+    let new = (minecraft, loader_name(loader));
+    if old == new && loader_version == instance.loader_version.as_deref() {
+        return Ok(());
+    }
+    if fits_after_change(catalog(), old, new, loader_version) {
         return Ok(());
     }
     let _claim = claim()?;
@@ -843,7 +1051,7 @@ mod tests {
         assert!(!loader_ok(Some("21.1.200"), "1.21.1", "21.1.262"));
         assert!(loader_ok(Some("21.1.262"), "1.21.1", "21.1.262"));
         assert!(loader_ok(Some("1.20.1-47.4.29"), "1.20.1", "46.0.1"));
-        for version in [None, Some(""), Some("latest")] {
+        for version in [None, Some(""), Some("latest"), Some("1.21.1-Recommended")] {
             assert!(loader_ok(version, "1.21.1", "21.1.262"));
         }
     }
@@ -968,6 +1176,7 @@ mod tests {
             url: format!("https://cdn.modrinth.com/data/{id}"),
             sha512: sha512_hex(id.as_bytes()),
             conflicts: BTreeMap::new(),
+            only_if: None,
         };
         CatalogRow {
             loader: "fabric".into(),
@@ -1182,9 +1391,9 @@ mod tests {
     #[test]
     fn a_set_only_fits_the_version_and_loader_it_was_installed_for() {
         let installed = ("1.21.1", "fabric");
-        assert!(fits_after_change(installed, ("1.21.1", "fabric")));
-        assert!(!fits_after_change(installed, ("1.21.11", "fabric")));
-        assert!(!fits_after_change(installed, ("1.21.1", "neoforge")));
+        assert!(fits_after_change(catalog(), installed, ("1.21.1", "fabric"), None));
+        assert!(!fits_after_change(catalog(), installed, ("1.21.11", "fabric"), None));
+        assert!(!fits_after_change(catalog(), installed, ("1.21.1", "neoforge"), None));
     }
 
     #[test]
@@ -1215,5 +1424,97 @@ mod tests {
         assert_eq!(json, serde_json::json!({"code": "loader-too-old", "needs": "1"}));
         let json = serde_json::to_value(BlockReason::ServerPack).unwrap();
         assert_eq!(json, serde_json::json!({"code": "server-pack"}));
+    }
+
+    #[test]
+    fn a_mod_that_rejects_the_pinned_version_blocks() {
+        for (breaks, hit) in [
+            (r#""sodium":"<=0.8.15""#, true),
+            (r#""sodium":"*""#, true),
+            (r#""sodium":["<0.5.0","~0.8.0- <0.9.0"]"#, true),
+            (r#""sodium":"0.8.x""#, true),
+            (r#""sodium":"^0.8.1""#, true),
+            (r#""sodium":"<0.5.8""#, false),
+            (r#""sodium":["<0.5.0","~0.6.0- <0.6.0-beta.2"]"#, false),
+            (r#""sodium":">0.8.15""#, false),
+            (r#""sodium":"=0.8.14""#, false),
+            (r#""embeddium":"*""#, false),
+        ] {
+            let instance = TempInstance::new();
+            let json = format!(
+                r#"{{"id":"addon","name":"Addon","version":"1","breaks":{{{breaks}}}}}"#
+            );
+            instance.jar("addon.jar", "fabric.mod.json", &json);
+            let expected = hit.then(|| BlockReason::RejectedBy {
+                name: "Addon".into(),
+                mod_name: "Sodium".into(),
+            });
+            assert_eq!(instance.plan("fabric", "1.21.1").blocked, expected, "{breaks}");
+        }
+    }
+
+    #[test]
+    fn a_rejection_of_a_mod_the_player_already_has_does_not_block() {
+        let instance = TempInstance::new();
+        instance.fabric("sodium.jar", "sodium", "0.8.15");
+        let json = r#"{"id":"addon","version":"1","breaks":{"sodium":"*"}}"#;
+        instance.jar("addon.jar", "fabric.mod.json", json);
+        assert_eq!(instance.plan("fabric", "1.21.1").blocked, None);
+    }
+
+    #[test]
+    fn forge_ranges_that_exclude_the_pinned_version_block() {
+        for (dependency, hit) in [
+            ("mandatory=false\nversionRange=\"[0.3.1,)\"", false),
+            ("mandatory=false\nversionRange=\"[0.3.31-beta.53,)\"", false),
+            ("mandatory=true\nversionRange=\"*\"", false),
+            ("mandatory=false\nversionRange=\"0.3.0\"", false),
+            ("mandatory=false", false),
+            ("mandatory=false\nversionRange=\"[0.3.1,0.3.20]\"", true),
+            ("mandatory=false\nversionRange=\"[0.4,)\"", true),
+            ("mandatory=false\nversionRange=\"(,0.2],[0.3.31,0.4)\"", false),
+            ("type=\"incompatible\"\nversionRange=\"[0.0.1,)\"", true),
+            ("type=\"incompatible\"\nversionRange=\"[0.0.1,0.3)\"", false),
+            ("type=\"incompatible\"", true),
+            ("type=\"discouraged\"\nversionRange=\"[0.0.1,)\"", false),
+        ] {
+            let instance = TempInstance::new();
+            let toml = format!(
+                "[[mods]]\nmodId=\"addon\"\nversion=\"1\"\ndisplayName=\"Addon\"\n[[dependencies.addon]]\nmodId=\"embeddium\"\n{dependency}\n"
+            );
+            instance.jar("addon.jar", "META-INF/mods.toml", &toml);
+            let blocked = instance.plan("forge", "1.20.1").blocked;
+            assert_eq!(blocked.is_some(), hit, "{dependency}");
+        }
+    }
+
+    #[test]
+    fn indium_comes_only_with_sodium_and_fabric_api() {
+        let has_indium = |instance: &TempInstance| {
+            let plan = instance.plan("fabric", "1.20.1");
+            assert_eq!(plan.blocked, None);
+            plan.mods.iter().any(|m| m.id == "indium")
+        };
+        let instance = TempInstance::new();
+        assert!(!has_indium(&instance));
+        instance.fabric("fabric-api.jar.disabled", "fabric-api", "0.92.13+1.20.1");
+        assert!(!has_indium(&instance));
+        instance.fabric("fabric-api.jar", "fabric-api", "0.92.13+1.20.1");
+        assert!(has_indium(&instance));
+        instance.fabric("sodium.jar", "sodium", "0.5.3+mc1.20.1");
+        assert!(!has_indium(&instance));
+    }
+
+    #[test]
+    fn a_loader_downgrade_below_the_minimum_does_not_fit() {
+        let fits = |version| {
+            let pair = ("1.21.1", "neoforge");
+            fits_after_change(catalog(), pair, pair, version)
+        };
+        assert!(!fits(Some("21.1.200")));
+        assert!(fits(Some("21.1.262")));
+        assert!(fits(Some("21.1.300")));
+        assert!(fits(Some("recommended")));
+        assert!(fits(None));
     }
 }

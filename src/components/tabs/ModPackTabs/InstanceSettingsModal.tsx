@@ -138,10 +138,12 @@ export function InstanceSettingsModal({
         }
     };
 
-    // The set was picked for the old version, so it goes before the change is saved.
+    // A set that doesn't fit the new version goes before the change is saved.
     const removeBoostSet = async () => {
         const plan = await window.api?.boostPlan(instance.id);
         if (!plan?.installedCount) return;
+        const samePair = editedLoader === instance.loader && editedVersion === instance.minecraftVersion;
+        if (samePair && await window.api?.boostSupported(editedVersion, editedLoader, editedLoaderVersion)) return;
         const { kept } = await window.api!.boostRemove(instance.id);
         toast(t('boost_removed_version_change'));
         if (kept.length > 0) toast(t('boost_kept', { files: kept.join(", ") }));
@@ -152,9 +154,7 @@ export function InstanceSettingsModal({
 
         setIsSavingInstallation(true);
         try {
-            if (editedLoader !== instance.loader || editedVersion !== instance.minecraftVersion) {
-                await removeBoostSet();
-            }
+            await removeBoostSet();
             onUpdate(instance.id, {
                 loader: editedLoader,
                 loaderVersion: editedLoader === "vanilla" ? undefined : editedLoaderVersion,

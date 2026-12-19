@@ -296,7 +296,11 @@ pub fn instances_update(
             .get("loader")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_else(|| current.loader.clone());
-        crate::boost::before_version_change(&current, minecraft, &loader)?;
+        let loader_version = updates
+            .get("loaderVersion")
+            .and_then(|v| v.as_str())
+            .or(current.loader_version.as_deref());
+        crate::boost::before_version_change(&current, minecraft, &loader, loader_version)?;
     }
 
     let mut instances = INSTANCES.lock().map_err(|e| e.to_string())?;

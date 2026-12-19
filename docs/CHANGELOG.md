@@ -3,6 +3,9 @@
 ### Added
 - Boost FPS: add a tested set of performance mods to your own instance, either with a checkbox when creating it or later in its settings, and remove them again at any time. It adds only what is missing, checks for mods that don't work together, and never touches mods you added. Available for Fabric 1.20.1, 1.21.1, 1.21.11 and 26.4.1, Forge 1.20.1 and NeoForge 1.21.1; not offered for server packs.
 
+### Fixed
+- A download whose server stops sending data is now retried after 30 seconds without any, and reported if it keeps failing, instead of waiting forever.
+
 ## [5.4.13] — 2026-12-19
 
 ### Fixed

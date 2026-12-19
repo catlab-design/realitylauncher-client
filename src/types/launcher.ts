@@ -157,7 +157,8 @@ export interface KeybindBackup {
 export type BoostBlockReason =
   | { code: 'unsupported' | 'server-pack' | 'game-running' }
   | { code: 'loader-too-old'; needs: string }
-  | { code: 'conflict'; name: string; rule: string };
+  | { code: 'conflict'; name: string; rule: string }
+  | { code: 'rejected-by'; name: string; modName: string };
 
 export interface BoostMod {
   id: string;
