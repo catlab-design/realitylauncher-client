@@ -98,6 +98,7 @@ src/
 │       ├── SimpleMarkdown.tsx
 │       └── SmartImage.tsx
 ├── hooks/
+│   ├── useFileDrop.ts                # Files dropped on the window, through Tauri's drag events
 │   ├── useGameEvents.ts              # Game lifecycle event hook
 │   ├── useInstances.ts               # Instance fetching/mutation
 │   ├── useStableCallback.ts          # Stable-identity callback that always calls the latest closure
@@ -111,9 +112,12 @@ src/
 │   ├── bulkDelete.ts
 │   ├── boost.ts                      # Boost FPS view state, block reasons and error texts (+ test)
 │   ├── constants.ts                  # COLOR_THEMES map
+│   ├── export.ts                     # Export dialog selection + error texts (+ test)
 │   ├── externalUrl.ts                # getSafeExternalUrl(): only http(s) links reach openExternal (+ test)
+│   ├── files.ts                      # baseName, hasExtension, shortList, formatBytes (+ test)
 │   ├── firstRunOnboarding.ts
 │   ├── installLock.ts
+│   ├── jvmPreset.ts                  # Which JVM preset a config or instance shows (+ test)
 │   ├── launchPolicy.ts
 │   ├── launchWatchdog.ts             # Play-button stall watchdog: trips after 5 min without launch/install progress (+ test)
 │   ├── microsoftLoginFlow.ts         # MS device code flow
@@ -182,6 +186,8 @@ src-tauri/
     ├── keybinds.rs                   # Pack keybinds (reality/keybinds.json): apply `key_` lines to options.txt on first install / Repair
     ├── keybind_backups.rs            # Keybind backups (<app data>/keybind-backups/<instance id>/) + list/create/restore/delete commands
     ├── boost.rs                      # Boost FPS: pinned mod catalog (`resources/boost-catalog.json`), plan, all-or-nothing install, removal, commands
+    ├── export.rs                     # Instance export: .mrpack (Modrinth links + overrides) or Prism-style .zip backup
+    ├── jvm_preset.rs                 # JVM presets → flags for the Java in use, tried with `java -version` first
     ├── content.rs                    # Mod/resourcepack management
     ├── cloud.rs                      # Cloud sync, server instances, invitations
     ├── admin.rs                      # Admin commands (10)
@@ -254,7 +260,7 @@ LauncherApp
 
 ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep-open' | 'hide-reopen' | 'close'`; v1→v2 clears the old tuned JVM argument string.
 
-`javaArguments` defaults to `DEFAULT_JAVA_ARGUMENTS` (`store/javaArguments.ts`, re-exported by `configStore.ts`), which is empty: no flags are added to game launches. `LauncherApp` clears the legacy tuned string in config.json at startup (the game launch reads config.json, not the store); custom arguments are kept.
+`javaArguments` defaults to `DEFAULT_JAVA_ARGUMENTS` (`store/javaArguments.ts`, re-exported by `configStore.ts`), which is empty: no flags are added to game launches. `LauncherApp` clears the legacy tuned string in config.json at startup (the game launch reads config.json, not the store); custom arguments are kept. They apply when the JVM preset is Custom (see gotcha 33).
 
 ### 3.5 i18n
 - English: `translations-en.ts` — 1111 keys
@@ -303,6 +309,7 @@ ConfigStore migrations: v0→v1 changed `closeOnLaunch` from `boolean` to `'keep
 | **curseforge** | `curseforge_search`, `get_project`, `get_files`, `get_description`, `clear_cache` |
 | **keybinds** | `keybind_backups_list`, `keybind_backup_create` (returns `null` when unchanged / no keys), `keybind_backup_restore` (rejects `"game-running"`), `keybind_backup_delete` |
 | **boost** | `boost_supported(minecraft_version, loader, loader_version?)`, `boost_plan`, `boost_install` (emits `boost-progress` `{instanceId, done, total}`; rejects `"busy"`, `"game-running"`, `"blocked"`, `"already-installed"`), `boost_remove` (returns `{removed, kept}`) |
+| **export** | `instance_export_files` (two-level tree with sizes), `browse_export_path`, `instance_export` (emits `export-progress` `{instanceId, done, total}`; rejects `"server-pack"`, `"busy"`, `"game-running"`, `"nothing-selected"`, `"loader-version-unknown"`, `"cancelled"`), `instance_export_cancel` |
 | **modpack** | `install`, `install_from_modrinth`, `install_from_curseforge`, `cancel_install`, `pre_install`, `list_files` |
 | **update** | `check_latest_version`, `download_update` (emits `update-error` on failure), `install_update` |
 | **domains** | `get_api_base` (event `api-base-changed`) |
@@ -444,6 +451,10 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 31. **Game run lifecycle** (`game_run.rs`, `launch_game`) — `GAME_PROCESS` holds the child with its launch generation, and each monitor only acts on its own run. An empty slot or another run means the player pressed Stop; both endings go through the same cleanup. `game-started` is emitted under the `GAME_PROCESS` lock, like `game-stopped` in `kill_game`, so they can't be reordered. Start the stdout/stderr readers right after that and never `await` before them: a full pipe stalls the game. Discord "playing" and `game_launch` run in the background (10 s limit each) and cleanup waits for them. Discord's IPC blocks without yielding, so call it through `run_blocking_bounded`, never inside a plain `timeout`. Stop never writes a hotswap crash lock. Anything shared between runs (Discord idle, session pruning, the launch log after a Stop) is reset only when no newer launch is active
 
 32. **Boost FPS** (`boost.rs`) — `boost-catalog.json` pins exact builds, and a row is added only after that whole set has entered a world in the real game; never switch it to "latest". `conflicts` is copied from each jar's own `breaks` / `incompatible` list, because Fabric refuses to start the game when one matches: update it together with the build, then run `bun run check:boost`. `.reality/boost.json` lists the files the launcher added (name + SHA-512) and is written before the first move into `mods/`; removal deletes only files that still match. `instances_update` removes the set when the Minecraft version or loader changes, and `instances_duplicate` copies the record. The player's own mods are checked the other way round too (Fabric `breaks`, Forge dependency ranges). `onlyIf` marks a mod added only next to another one: Indium on Fabric 1.20.1, when Sodium is being added and Fabric API is there (Sodium 0.5 turns off Fabric's own renderer). `instances_update` also removes the set on a loader version below `minLoader`. Never for instances with a `cloudId`
+
+33. **JVM presets** (`jvm_preset.rs`) — `jvmPreset` lives in config.json and instance.json. Absent means "from before presets": stored arguments count as Custom, so never write a default into the stores (`configStore` keeps it `undefined`) or players lose their arguments. An instance's choice wins over the launcher's; `instances_update` with `jvmPreset: null` clears both the preset and the instance's arguments. Flags depend on the Java major version (`ZGenerational` exists on 21 and 22 only) and are tried with `java <flags> -version` before the launch; a refusal starts the game without them and is written to launcher.log. `choose` in Rust and `lib/jvmPreset.ts` must agree
+
+34. **File drops, import and export** — Tauri takes file drops over, so a DOM `drop` event never carries a path: use `useFileDrop`. Imports report missing files in `failedFiles` (failed overrides included) and skip `.mrpack` files marked `client: unsupported`; server sync does neither, because a failed file blocks the launch there and a wrongly marked mod would be deleted. CurseForge files are placed by project class (`cf_folder`). Export checks `never_exported` both when listing and when packing; add account files of new mods there. Server instances can't be exported
 
 29. **Non-ASCII paths on Windows** — `java.exe` reads argv, argfiles and its own install folder in the ANSI code page, so a Thai path on a non-Thai-locale PC reaches Java as `?`. Every Java spawn goes through `win_path`: the java path (`java_safe_or_same`, also in `get_java_major_version`/`test_java_execution`/the loader installer), and in `launch_game` `java_safe_paths` rewrites the Minecraft/instance/assets/libraries/natives roots in all args to 8.3 short names, starts the game in the short instance dir, and when `%TEMP%` or `%USERNAME%` is unsafe adds `-Djava.io.tmpdir=<natives>/tmp` and `-Dorg.lwjgl.system.SharedLibraryExtractPath=<natives>`. Short names can be off on non-system drives; then the launch log warns. Run this before `fit_windows_command_line` so the argfile is lossless
 
