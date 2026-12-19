@@ -34,6 +34,10 @@ pub(crate) fn never_exported(rel: &str) -> bool {
     if parts.clone().next().is_some_and(|top| NEVER_AT_TOP.contains(&top)) {
         return true;
     }
+    // Written again for every launch, see `tab_badge.rs`.
+    if lower == "resourcepacks/reality-badge.zip" {
+        return true;
+    }
     // Account switchers keep sign-in tokens in these.
     parts.any(|name| {
         name.starts_with('.') || name.ends_with(".log") || name == "ias.json" || name.contains("accounts.json")
@@ -681,7 +685,7 @@ mod tests {
     const PRIVATE: &[&str] = &[
         "logs/latest.log", ".reality/boost.json", "essential/microsoft_accounts.json", "usercache.json",
         "config/ias.json", "config/switcher/accounts.json", "config/mod/debug.log", "instance.json",
-        "crash-reports/crash.txt", "mods/.cache/x",
+        "crash-reports/crash.txt", "mods/.cache/x", "resourcepacks/reality-badge.zip",
     ];
 
     #[test]
