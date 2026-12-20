@@ -236,7 +236,7 @@ export interface InstallProgress {
   percent?: number;
 }
 
-export type JvmPreset = 'standard' | 'smooth' | 'throughput' | 'low-memory' | 'custom';
+export type JvmPreset = 'standard' | 'smooth' | 'throughput' | 'custom';
 
 export type ExportFormat = 'rlpack' | 'mrpack' | 'zip';
 

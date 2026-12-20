@@ -1243,8 +1243,6 @@ export const enTranslations = {
     jvm_smooth_desc: "Almost no pauses. Can use about 1 GB more memory",
     jvm_throughput: "Average FPS",
     jvm_throughput_desc: "Slightly higher FPS, but the game can freeze for about half a second now and then",
-    jvm_low_memory: "Save memory",
-    jvm_low_memory_desc: "Uses a little less memory. FPS may drop slightly",
     jvm_custom: "Custom",
     jvm_custom_desc: "Type your own Java arguments",
     boost_title: "Boost FPS",

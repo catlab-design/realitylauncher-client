@@ -1249,8 +1249,6 @@ export const thTranslations = {
     jvm_smooth_desc: "แทบไม่มีจังหวะหยุด อาจใช้ RAM เพิ่มราว 1 GB",
     jvm_throughput: "เน้น FPS เฉลี่ย",
     jvm_throughput_desc: "FPS สูงขึ้นเล็กน้อย แต่เกมอาจค้างราวครึ่งวินาทีเป็นบางครั้ง",
-    jvm_low_memory: "ประหยัด RAM",
-    jvm_low_memory_desc: "ใช้ RAM น้อยลงเล็กน้อย FPS อาจลดนิดหน่อย",
     jvm_custom: "กำหนดเอง",
     jvm_custom_desc: "พิมพ์ Java arguments เอง",
     boost_title: "Boost FPS",

@@ -38,7 +38,7 @@ files/config/mod.toml
 | `icon` | no | Name of an entry |
 | `banner` | no | Name of an entry (`png`, `jpg`, `webp`, `gif`) or an `https://` link |
 | `settings.ramMB` | no | Suggested memory. Lowered to what the PC allows |
-| `settings.jvmPreset` | no | `standard`, `smooth`, `throughput` or `low-memory`; anything else is ignored |
+| `settings.jvmPreset` | no | `standard`, `smooth` or `throughput`; anything else is ignored |
 | `settings.lockedMods` | no | File names in `mods/` |
 
 Each item of `files`:

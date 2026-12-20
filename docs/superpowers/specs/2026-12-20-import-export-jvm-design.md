@@ -28,14 +28,14 @@ Approved in chat on 2026-12-20. Order: import, export, presets. Branch `feat/imp
 
 ## 3. JVM presets
 
-`jvmPreset` in config.json and instance.json: `standard`, `smooth`, `throughput`, `low-memory`, `custom`. The backend turns a preset into flags at launch, from the Java major version that will really run:
+`jvmPreset` in config.json and instance.json: `standard`, `smooth`, `throughput`, `custom`. The backend turns a preset into flags at launch, from the Java major version that will really run:
 
 | Preset | Flags |
 |---|---|
 | standard | none |
 | smooth | Java 21+: ZGC (`ZGenerational` on 21 and 22 only, later versions default to it). Older: the G1 settings Mojang ships for PCs without ZGC |
 | throughput | ParallelGC |
-| low-memory | G1 with string deduplication and a small free heap, plus compact object headers on 25+ (see `2026-12-20-jvm-presets-results.md`) |
+| low-memory | removed after measuring (see `2026-12-20-jvm-presets-results.md`) |
 | custom | `javaArguments` |
 
 - No stored preset: instance arguments, else global arguments, work exactly as before. An instance without a preset or arguments follows the global choice; choosing "use the launcher setting" clears both.

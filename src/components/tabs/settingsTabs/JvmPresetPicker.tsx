@@ -8,7 +8,6 @@ const PRESETS = [
     { id: "standard", title: "jvm_standard", desc: "jvm_standard_desc" },
     { id: "smooth", title: "jvm_smooth", desc: "jvm_smooth_desc" },
     { id: "throughput", title: "jvm_throughput", desc: "jvm_throughput_desc" },
-    { id: "low-memory", title: "jvm_low_memory", desc: "jvm_low_memory_desc" },
     { id: "custom", title: "jvm_custom", desc: "jvm_custom_desc" },
 ] as const;
 

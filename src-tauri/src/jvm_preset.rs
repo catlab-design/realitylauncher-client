@@ -13,7 +13,6 @@ enum Preset {
     Standard,
     Smooth,
     Throughput,
-    LowMemory,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -29,7 +28,6 @@ fn parse(name: Option<&str>, arguments: Option<&str>) -> Option<Choice> {
         "standard" => Choice::Preset(Preset::Standard),
         "smooth" => Choice::Preset(Preset::Smooth),
         "throughput" => Choice::Preset(Preset::Throughput),
-        "low-memory" => Choice::Preset(Preset::LowMemory),
         "custom" => Choice::Custom(arguments.unwrap_or_default().to_string()),
         _ => return None,
     })
@@ -67,21 +65,6 @@ fn flags(preset: Preset, java_major: i32) -> &'static [&'static str] {
             "-XX:G1HeapRegionSize=32M",
         ],
         Preset::Throughput => &["-XX:+UseParallelGC"],
-        // SerialGC saved nothing and froze the game for most of a second:
-        // docs/superpowers/specs/2026-12-20-jvm-presets-results.md
-        Preset::LowMemory if java_major >= 25 => &[
-            "-XX:+UseG1GC",
-            "-XX:+UseStringDeduplication",
-            "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=30",
-            "-XX:+UseCompactObjectHeaders",
-        ],
-        Preset::LowMemory => &[
-            "-XX:+UseG1GC",
-            "-XX:+UseStringDeduplication",
-            "-XX:MinHeapFreeRatio=10",
-            "-XX:MaxHeapFreeRatio=30",
-        ],
     }
 }
 
@@ -197,13 +180,6 @@ mod tests {
     }
 
     #[test]
-    fn saving_memory_asks_for_compact_headers_only_where_they_are_supported() {
-        assert!(flags(Preset::LowMemory, 25).contains(&"-XX:+UseCompactObjectHeaders"));
-        assert!(!flags(Preset::LowMemory, 24).contains(&"-XX:+UseCompactObjectHeaders"));
-        assert!(flags(Preset::LowMemory, 8).contains(&"-XX:+UseStringDeduplication"));
-    }
-
-    #[test]
     fn experimental_options_are_unlocked_first() {
         assert_eq!(flags(Preset::Smooth, 8)[0], "-XX:+UnlockExperimentalVMOptions");
     }
@@ -233,7 +209,7 @@ mod tests {
     #[ignore]
     fn every_preset_starts_on_real_java() {
         for java in std::env::var("REALITY_JAVAS").unwrap().split(':') {
-            for preset in [Preset::Smooth, Preset::Throughput, Preset::LowMemory] {
+            for preset in [Preset::Smooth, Preset::Throughput] {
                 let args = preset_args(preset, java, 2048);
                 println!("{java} {preset:?} {args:?}");
                 assert!(!args.is_empty());

@@ -12,5 +12,5 @@ test("an instance follows the launcher until it has its own choice", () => {
     expect(instancePreset({ javaArguments: null })).toBe("inherit");
     expect(instancePreset({ javaArguments: "" })).toBe("standard");
     expect(instancePreset({ javaArguments: "-Xms1G" })).toBe("custom");
-    expect(instancePreset({ jvmPreset: "low-memory" })).toBe("low-memory");
+    expect(instancePreset({ jvmPreset: "smooth" })).toBe("smooth");
 });
