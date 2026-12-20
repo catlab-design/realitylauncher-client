@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use tauri::Emitter;
 
 const MODRINTH_API: &str = "https://api.modrinth.com/v2";
-const USER_AGENT: &str = "RealityLauncher/2.0 (help@reality.catlabdesign.space)";
+const USER_AGENT: &str = "RealityLauncher/2.0 (help@reality.notpumpkins.dev)";
 const METADATA_CACHE_FILE: &str = "metadata-cache.json";
 const CONTENT_LINKS_FILE: &str = ".reality-content-links.json";
 
