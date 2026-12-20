@@ -1,10 +1,11 @@
-## [Unreleased] — 2026-12-19
+## [5.4.13] — 2026-12-19
 
 ### Added
 - Boost FPS: add a tested set of performance mods to your own instance, either with a checkbox when creating it or later in its settings, and remove them again at any time. It adds only what is missing, checks for mods that don't work together, and never touches mods you added. Available for Fabric 1.20.1, 1.21.1, 1.21.11 and 26.4.1, Forge 1.20.1 and NeoForge 1.21.1; not offered for server packs.
 - Reality Pack (`.rlpack`), the launcher's own pack format, for export and import. Besides the files it keeps the icon, banner, locked mods, memory and Java preset; mods found on Modrinth stay links, every file is checked when the pack is opened, and the memory is kept within what the PC allows. The format is described in `docs/rlpack.md`.
 - Export an instance from its settings: as a `.mrpack` to share, with mods found on Modrinth kept as links, or as a `.zip` backup that Reality and Prism Launcher can import. You choose the files; worlds, server lists and screenshots start unticked, and logs and account files are never included.
 - Java performance presets in Settings > Game and in each instance: Standard, Less stutter, Average FPS and Custom. The launcher turns a preset into options that fit the Java version in use and leaves them out if that Java refuses them. Arguments you already typed keep working as Custom.
+- `scripts/measure-play.sh` (Linux, for developers) measures the memory and CPU use of the launcher, its WebKit processes and the game while playing.
 
 ### Fixed
 - A download whose server stops sending data is now retried after 30 seconds without any, and reported if it keeps failing, instead of waiting forever.
@@ -15,17 +16,10 @@
 - Importing a `.mrpack` skips files meant only for servers.
 - A pack can no longer bring its own `instance.json`, which could set the Java path and arguments of the next launch.
 - Dropping a mod or pack onto the page of the instance it is already in no longer empties the file.
-
-## [5.4.13] — 2026-12-19
-
-### Fixed
 - Pressing Stop now runs the same cleanup as closing the game: the tab-list badge and active-player presence end, the Discord status returns to the launcher page, and pack-update checks stop. Before, they kept running until the launcher closed.
 - A slow or unreachable API or Discord right after the game starts no longer delays reading the game's output, which could stall the game while it was loading.
 - Pressing Stop just after the game starts no longer leaves the launcher showing it as running.
 - Recommended memory no longer jumps up on PCs that report slightly less RAM than their nominal size: an "8 GB" PC is advised 4 GB instead of 5.6 GB. Instance settings and Settings > Game now give the same advice and limit, and a 4 GB PC can no longer give the game all of its memory. Saved values are not changed.
-
-### Added
-- `scripts/measure-play.sh` (Linux, for developers) measures the memory and CPU use of the launcher, its WebKit processes and the game while playing.
 
 ### Perf
 - The launcher no longer processes and sends an event for every line the game prints; nothing used those events.
