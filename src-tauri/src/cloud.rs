@@ -914,7 +914,7 @@ async fn sync_managed_mods(
             items,
             &config,
             Some(cancel.flag_arc()),
-            |current, total, _label| {
+            |current, total, detail| {
                 let pct = if total > 0 {
                     (current * 100) / total
                 } else {
@@ -923,7 +923,7 @@ async fn sync_managed_mods(
                 emit_sync_progress(
                     app_handle,
                     "sync-download",
-                    "",
+                    detail,
                     Some(current),
                     Some(total),
                     Some(pct),
@@ -1331,7 +1331,7 @@ async fn sync_server_mods(
             items,
             &config,
             Some(cancel.flag_arc()),
-            |current, total, _label| {
+            |current, total, detail| {
                 let pct = if total > 0 {
                     (current * 100) / total
                 } else {
@@ -1340,7 +1340,7 @@ async fn sync_server_mods(
                 emit_sync_progress(
                     app_handle,
                     "sync-download",
-                    "",
+                    detail,
                     Some(current),
                     Some(total),
                     Some(pct),

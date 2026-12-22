@@ -62,6 +62,7 @@ export function useGameEvents({
             next.type || "",
             next.stage || "",
             next.message || "",
+            next.task || "",
             next.filename || "",
             percent ?? "",
             current ?? "",

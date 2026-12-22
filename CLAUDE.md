@@ -168,7 +168,7 @@ src-tauri/
     ├── hotswap_staging.rs            # Hotswap staging: `stage` downloads changed pack files to `.reality/staging/<v>/` (plan.json last), `apply_staged` verifies sha256 + moves them at next launch before `pack_v2::sync`; reuses cloud.rs removal rules (never player/locked mods)
     ├── domains.rs                    # Primary/backup domain (notpumpkins.dev / catlabdesign.space): `/health` probe at start-up + every 5 min, `API_URL` (Display, follows the switch), `api_urls()`, `rewrite_url()`, `get_api_base` command, `api-base-changed` event
     ├── http_client.rs                # Global shared reqwest::Client (pooled, HTTP/2, gzip, brotli); `reality_api()` / `.reality_api()` adds `X-Launcher-Version` to Reality API requests only
-    ├── download.rs                   # (315 lines) Shared concurrent download engine
+    ├── download.rs                   # Shared download engine: concurrency, retry with resume (Range + If-Range), prompt cancel, size and speed progress
     ├── launch_log.rs                 # Per-launch launcher log (<instance>/logs/launcher.log) + redact() used by every log read
     ├── launcher.rs                   # (2127 lines) Game launch — largest module
     ├── game_run.rs                   # One game run: process slot + run id, how it ended, cleanup plan, output draining, bounded startup work

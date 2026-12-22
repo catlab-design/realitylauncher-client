@@ -324,35 +324,16 @@ async fn download_layer(
     dest: &Path,
     cancel: &crate::op_guard::CancelToken,
 ) -> Result<(), String> {
-    use futures_util::StreamExt;
-    let resp = crate::http_client::HTTP_CLIENT
-        .get(url)
-        .header("User-Agent", "RealityLauncher/2.0")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
+    let item = crate::download::DownloadItem::new(url.to_string(), dest.to_path_buf());
+    let result = crate::download::download_with_progress(&item, size, 3, Some(cancel.flag()), |percent, detail| {
+        emit_sync_progress(app, "sync-download", detail, None, None, Some(percent), None);
+    })
+    .await;
+    if cancel.is_cancelled() {
+        let _ = fs::remove_file(dest);
+        return Err(CANCELLED_SENTINEL.to_string());
     }
-    let total = resp.content_length().unwrap_or(size).max(1);
-    let mut out = fs::File::create(dest).map_err(|e| e.to_string())?;
-    let mut stream = resp.bytes_stream();
-    let mut done: u64 = 0;
-    let mut last_pct = u32::MAX;
-    while let Some(chunk) = stream.next().await {
-        if cancel.flag().load(Ordering::SeqCst) {
-            return Err(CANCELLED_SENTINEL.to_string());
-        }
-        let chunk = chunk.map_err(|e| e.to_string())?;
-        out.write_all(&chunk).map_err(|e| e.to_string())?;
-        done += chunk.len() as u64;
-        let pct = ((done * 100) / total).min(100) as u32;
-        if pct != last_pct {
-            last_pct = pct;
-            emit_sync_progress(app, "sync-download", "Downloading pack files", None, None, Some(pct), None);
-        }
-    }
-    out.flush().map_err(|e| e.to_string())
+    result.map(|_| ())
 }
 
 pub(crate) async fn fetch_manifest(cloud_id: &str) -> Result<Option<Manifest>, String> {
@@ -565,9 +546,9 @@ async fn sync_inner(
             concurrency: crate::config::get_max_concurrent_downloads(),
             max_retries: 3,
         };
-        let result = crate::download::download_batch(items, &config, Some(cancel.flag_arc()), |current, total, _| {
+        let result = crate::download::download_batch(items, &config, Some(cancel.flag_arc()), |current, total, detail| {
             let pct = if total > 0 { (current * 100) / total } else { 100 };
-            emit_sync_progress(app, "sync-download", "", Some(current), Some(total), Some(pct), None);
+            emit_sync_progress(app, "sync-download", detail, Some(current), Some(total), Some(pct), None);
         })
         .await;
         if cancel.flag().load(Ordering::SeqCst) {
