@@ -1,8 +1,8 @@
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sha1::Digest as Sha1Digest;
 
@@ -12,6 +12,61 @@ const RESPONSE_HEADER_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How long the body may go without a single byte before the attempt fails.
 const BODY_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A failed attempt that still added this much to the partial file doesn't use
+/// up a retry, so a big file gets through a connection that keeps dropping.
+const PROGRESS_KEEPS_RETRY: u64 = 1024 * 1024;
+
+/// How often progress is reported while bytes are arriving.
+const PROGRESS_TICK: Duration = Duration::from_secs(1);
+
+/// Files at least this big, or this slow, get their own speed line in the log.
+const LOG_FILE_BYTES: u64 = 5 * 1024 * 1024;
+const LOG_FILE_TIME: Duration = Duration::from_secs(10);
+
+/// Turns a growing byte count into a smoothed speed and a progress text.
+struct SpeedMeter {
+    last: u64,
+    at: Instant,
+    bytes_per_sec: f64,
+}
+
+impl SpeedMeter {
+    fn new() -> Self {
+        Self { last: 0, at: Instant::now(), bytes_per_sec: 0.0 }
+    }
+
+    fn update(&mut self, bytes: u64, now: Instant) {
+        let secs = now.duration_since(self.at).as_secs_f64();
+        if secs <= 0.0 {
+            return;
+        }
+        let current = bytes.saturating_sub(self.last) as f64 / secs;
+        self.bytes_per_sec = if self.last == 0 { current } else { self.bytes_per_sec * 0.6 + current * 0.4 };
+        self.last = bytes;
+        self.at = now;
+    }
+
+    /// "12.3 / 53.1 MB · 0.52 MB/s"; without a known total, "12.3 MB · 0.52 MB/s".
+    fn text(&self, total: Option<u64>) -> String {
+        let mb = |b: u64| b as f64 / 1e6;
+        let size = match total {
+            Some(t) if t > 0 => format!("{:.1} / {:.1} MB", mb(self.last.min(t)), mb(t)),
+            _ => format!("{:.1} MB", mb(self.last)),
+        };
+        format!("{size} · {:.2} MB/s", self.bytes_per_sec / 1e6)
+    }
+}
+
+/// Resolves once `flag` is set; never without a flag.
+async fn cancelled(flag: Option<&AtomicBool>) {
+    let Some(flag) = flag else {
+        return std::future::pending().await;
+    };
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
+}
 
 async fn next_chunk<S, B, E>(stream: &mut S, idle: Duration) -> Result<Option<B>, String>
 where
@@ -121,13 +176,15 @@ pub struct BatchResult {
 
 /// Download a batch of files concurrently.
 ///
-/// `on_file_done` is called after each file completes with (completed_count, total_count, label).
+/// `on_progress` gets (completed_count, total_count, detail) after each file and
+/// about once a second while bytes arrive. `detail` is "12.3 MB · 0.52 MB/s".
+/// Nothing is reported while no data arrives, so stall watchdogs still work.
 /// Returns a `BatchResult` with per-file outcomes.
 pub async fn download_batch(
     items: Vec<DownloadItem>,
     config: &DownloadConfig,
     cancel_flag: Option<Arc<AtomicBool>>,
-    on_file_done: impl Fn(u32, u32, &str),
+    on_progress: impl Fn(u32, u32, &str),
 ) -> BatchResult {
     if items.is_empty() {
         return BatchResult::default();
@@ -139,6 +196,8 @@ pub async fn download_batch(
     let sem = Arc::new(tokio::sync::Semaphore::new(config.concurrency));
     let mut handles = Vec::with_capacity(items.len());
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let received = Arc::new(AtomicU64::new(0));
+    let started = Instant::now();
 
     for item in &items {
         let client = client.clone();
@@ -146,6 +205,7 @@ pub async fn download_batch(
         let tx = tx.clone();
         let item = item.clone();
         let max_retries = config.max_retries;
+        let received = received.clone();
         let cancel_flag = cancel_flag.clone();
 
         handles.push(tokio::spawn(async move {
@@ -156,7 +216,7 @@ pub async fn download_batch(
                 return Err("Cancelled".to_string());
             }
 
-            match download_file_with_retry(&client, &item, max_retries, cancel_flag.as_deref()).await {
+            match download_file_with_retry(&client, &item, max_retries, cancel_flag.as_deref(), &received).await {
                 Ok(size) => {
                     let _ = tx.send((item.label, Ok(size)));
                     Ok(size)
@@ -177,7 +237,25 @@ pub async fn download_batch(
     let mut failed: Vec<(String, String)> = Vec::new();
     let mut completed: u32 = 0;
 
-    while let Some((_label, result)) = rx.recv().await {
+    let mut meter = SpeedMeter::new();
+    let mut tick = tokio::time::interval(PROGRESS_TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    tick.tick().await; // the first one is immediate
+
+    loop {
+        let message = tokio::select! {
+            message = rx.recv() => message,
+            _ = tick.tick() => {
+                let bytes = received.load(Ordering::Relaxed);
+                let moved = bytes != meter.last;
+                meter.update(bytes, Instant::now());
+                if moved {
+                    on_progress(completed, total, &meter.text(None));
+                }
+                continue;
+            }
+        };
+        let Some((_label, result)) = message else { break };
         completed += 1;
         match result {
             Ok(size) => {
@@ -192,7 +270,8 @@ pub async fn download_batch(
                 }
             }
         }
-        on_file_done(completed, total, "");
+        let detail = if meter.last > 0 { meter.text(None) } else { String::new() };
+        on_progress(completed, total, &detail);
     }
 
     for handle in handles {
@@ -200,6 +279,14 @@ pub async fn download_batch(
             log::error!("[download] task panicked: {e}");
         }
     }
+
+    let secs = started.elapsed().as_secs_f64();
+    log::info!(
+        "[download] batch done: {succeeded}/{total} files, {:.1} MB in {secs:.1}s ({:.2} MB/s, {} at a time)",
+        bytes_total as f64 / 1e6,
+        bytes_total as f64 / 1e6 / secs.max(0.001),
+        config.concurrency
+    );
 
     BatchResult {
         succeeded,
@@ -220,47 +307,143 @@ pub async fn download_file(
     if let Some(s) = expected_sha1 {
         item.expected_sha1 = Some(s.to_string());
     }
-    download_file_with_retry(client, &item, 0, None).await
+    download_file_with_retry(client, &item, 0, None, &AtomicU64::new(0)).await
 }
 
+/// Download one big file with retries, resuming and prompt cancel, reporting
+/// (percent, detail) about once a second while bytes arrive. `size` is the
+/// expected size, used for progress only.
+pub async fn download_with_progress(
+    item: &DownloadItem,
+    size: u64,
+    max_retries: u32,
+    cancel_flag: Option<&AtomicBool>,
+    on_progress: impl Fn(u32, &str),
+) -> Result<u64, String> {
+    let received = AtomicU64::new(0);
+    let download = download_file_with_retry(&crate::http_client::HTTP_CLIENT, item, max_retries, cancel_flag, &received);
+    tokio::pin!(download);
+    let mut meter = SpeedMeter::new();
+    let mut tick = tokio::time::interval(PROGRESS_TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            result = &mut download => return result,
+            _ = tick.tick() => {
+                let bytes = received.load(Ordering::Relaxed);
+                let moved = bytes != meter.last;
+                meter.update(bytes, Instant::now());
+                if moved {
+                    let percent = if size > 0 { (bytes.saturating_mul(100) / size).min(100) as u32 } else { 0 };
+                    on_progress(percent, &meter.text(Some(size)));
+                }
+            }
+        }
+    }
+}
+
+/// What earlier attempts of one download already have on disk.
+struct Partial {
+    file: std::fs::File,
+    hasher: Option<Hasher>,
+    len: u64,
+    etag: Option<String>,
+}
+
+impl Partial {
+    /// Continuing is safe when the server can tell us the file changed (strong
+    /// ETag) or a hash over the whole file will.
+    fn can_resume(&self) -> bool {
+        self.len > 0 && (self.hasher.is_some() || self.etag.is_some())
+    }
+}
+
+fn temp_path(dest: &std::path::Path) -> PathBuf {
+    // Appended, not swapped in: `a.json` and `a.toml` may download at once.
+    let mut name = dest.file_name().unwrap_or_default().to_os_string();
+    name.push(".tmp");
+    dest.with_file_name(name)
+}
+
+/// `received` counts the bytes on hand; it goes back down if a retry has to
+/// start over.
 async fn download_file_with_retry(
     client: &reqwest::Client,
     item: &DownloadItem,
     max_retries: u32,
     cancel_flag: Option<&AtomicBool>,
+    received: &AtomicU64,
 ) -> Result<u64, String> {
-    let mut last_err = String::new();
-
-    for attempt in 1..=max_retries.max(1) {
-        if cancel_flag.is_some_and(|f| f.load(Ordering::SeqCst)) {
-            return Err("Cancelled".into());
-        }
-
-        match download_file_once(client, item).await {
-            Ok(size) => return Ok(size),
-            Err(e) => {
-                last_err = e;
-                log::warn!(
-                    "[download] {} attempt {}/{} failed: {}",
-                    item.label,
-                    attempt,
-                    max_retries.max(1),
-                    last_err
-                );
-                if is_permanent_http(&last_err) {
-                    return Err(last_err);
-                }
-                if attempt < max_retries.max(1) {
-                    tokio::time::sleep(std::time::Duration::from_millis(
-                        attempt as u64 * 1000 + 500,
-                    ))
-                    .await;
-                }
-            }
-        }
+    let result = tokio::select! {
+        biased;
+        _ = cancelled(cancel_flag) => Err("Cancelled".to_string()),
+        result = attempts(client, item, max_retries, received) => result,
+    };
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp_path(&item.dest));
     }
+    result
+}
 
-    Err(last_err)
+async fn attempts(
+    client: &reqwest::Client,
+    item: &DownloadItem,
+    max_retries: u32,
+    received: &AtomicU64,
+) -> Result<u64, String> {
+    let max = max_retries.max(1);
+    let mut partial: Option<Partial> = None;
+    let mut furthest = 0;
+    let mut attempt = 1;
+    let started = Instant::now();
+
+    loop {
+        let err = match download_file_once(client, item, &mut partial, received).await {
+            Ok(size) => {
+                let took = started.elapsed();
+                if size >= LOG_FILE_BYTES || took >= LOG_FILE_TIME {
+                    log::info!(
+                        "[download] {} from {}: {:.1} MB in {:.1}s ({:.2} MB/s)",
+                        item.label,
+                        host_of(&item.url),
+                        size as f64 / 1e6,
+                        took.as_secs_f64(),
+                        size as f64 / 1e6 / took.as_secs_f64().max(0.001)
+                    );
+                }
+                return Ok(size);
+            }
+            Err(e) => e,
+        };
+        let have = partial.as_ref().map_or(0, |p| p.len);
+        log::warn!(
+            "[download] {} from {} attempt {attempt}/{max} failed at {:.1} MB: {err}",
+            item.label,
+            host_of(&item.url),
+            have as f64 / 1e6
+        );
+        if is_permanent_http(&err) {
+            return Err(err);
+        }
+        // `furthest` only grows, so this can't go on forever.
+        if have >= furthest + PROGRESS_KEEPS_RETRY {
+            furthest = have;
+        } else {
+            attempt += 1;
+        }
+        if attempt > max {
+            return Err(err);
+        }
+        tokio::time::sleep(Duration::from_millis(attempt as u64 * 1000)).await;
+    }
+}
+
+/// Host only: URLs can carry tokens.
+fn host_of(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| "unknown".into())
 }
 
 fn select_hash_algo(
@@ -282,10 +465,54 @@ fn select_hash_algo(
     None
 }
 
+#[derive(Clone, Copy)]
 enum HashVariant {
     Sha1,
     Sha256,
     Sha512,
+}
+
+enum Hasher {
+    Sha1(sha1::Sha1),
+    Sha256(sha2::Sha256),
+    Sha512(sha2::Sha512),
+}
+
+impl Hasher {
+    fn new(variant: HashVariant) -> Self {
+        match variant {
+            HashVariant::Sha1 => Self::Sha1(sha1::Sha1::new()),
+            HashVariant::Sha256 => Self::Sha256(sha2::Sha256::new()),
+            HashVariant::Sha512 => Self::Sha512(sha2::Sha512::new()),
+        }
+    }
+
+    fn update(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Sha1(h) => h.update(bytes),
+            Self::Sha256(h) => h.update(bytes),
+            Self::Sha512(h) => h.update(bytes),
+        }
+    }
+
+    fn finish(self) -> (&'static str, String) {
+        match self {
+            Self::Sha1(h) => ("SHA1", hex::encode(h.finalize())),
+            Self::Sha256(h) => ("sha256", hex::encode(h.finalize())),
+            Self::Sha512(h) => ("sha512", hex::encode(h.finalize())),
+        }
+    }
+}
+
+fn strong_etag(resp: &reqwest::Response) -> Option<String> {
+    let etag = resp.headers().get(reqwest::header::ETAG)?.to_str().ok()?;
+    etag.starts_with('"').then(|| etag.to_string())
+}
+
+/// First byte of a `Content-Range: bytes 100-199/200` answer.
+fn range_start(resp: &reqwest::Response) -> Option<u64> {
+    let value = resp.headers().get(reqwest::header::CONTENT_RANGE)?.to_str().ok()?;
+    value.strip_prefix("bytes ")?.split('-').next()?.trim().parse().ok()
 }
 
 /// Send a request with a deadline on response headers only. Bodies keep
@@ -307,25 +534,39 @@ async fn send_with_timeout(
 async fn download_file_once(
     client: &reqwest::Client,
     item: &DownloadItem,
+    partial: &mut Option<Partial>,
+    received: &AtomicU64,
 ) -> Result<u64, String> {
     if let Some(parent) = item.dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("Dir error: {e}"))?;
     }
 
-    let tmp_path = item.dest.with_extension("tmp");
-
-    // Clean up any leftover temp file from a previous crash/interrupt
-    if tmp_path.exists() {
-        let _ = std::fs::remove_file(&tmp_path);
+    let tmp_path = temp_path(&item.dest);
+    // Out of `partial` until this attempt knows it is still good.
+    let drop_partial = |p: Partial| {
+        received.fetch_sub(p.len, Ordering::Relaxed);
+    };
+    if let Some(p) = partial.take_if(|p| !p.can_resume()) {
+        drop_partial(p);
     }
 
-    let resp = send_with_timeout(
-        client
-            .get(&item.url)
-            .header("User-Agent", "RealityLauncher/2.0"),
-        RESPONSE_HEADER_TIMEOUT,
-    )
-    .await?;
+    let mut req = client
+        .get(&item.url)
+        .header("User-Agent", "RealityLauncher/2.0");
+    if let Some(p) = partial.as_ref() {
+        req = req.header(reqwest::header::RANGE, format!("bytes={}-", p.len));
+        if let Some(etag) = &p.etag {
+            req = req.header(reqwest::header::IF_RANGE, etag);
+        }
+    }
+    let resp = send_with_timeout(req, RESPONSE_HEADER_TIMEOUT).await?;
+
+    if resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+        if let Some(p) = partial.take() {
+            drop_partial(p);
+        }
+        return Err("Server refused to resume; starting over".into());
+    }
 
     let status = resp.status();
     if !status.is_success() {
@@ -365,77 +606,61 @@ async fn download_file_once(
         return Err(format!("HTTP_STATUS:{} {}", status.as_u16(), snippet));
     }
 
-    let hash_info = select_hash_algo(item.expected_sha1.as_deref(), &item.hashes);
+    let expected = select_hash_algo(item.expected_sha1.as_deref(), &item.hashes);
     let is_jar = item.url.ends_with(".jar") || {
         let dest = item.dest.to_string_lossy();
         dest.ends_with(".jar") || dest.ends_with(".jar.disabled")
     };
 
-    let mut file =
-        std::fs::File::create(&tmp_path).map_err(|e| format!("Create error: {e}"))?;
-    let mut stream = limited(resp.bytes_stream(), item.max_size);
-    let mut size: u64 = 0;
+    let etag = strong_etag(&resp);
+    if status == reqwest::StatusCode::PARTIAL_CONTENT {
+        let continues = partial.as_ref().is_some_and(|p| {
+            range_start(&resp) == Some(p.len) && (p.etag.is_none() || etag.is_none() || p.etag == etag)
+        });
+        if !continues {
+            if let Some(p) = partial.take() {
+                drop_partial(p);
+            }
+            return Err("Server resumed at the wrong place; starting over".into());
+        }
+    } else if let Some(p) = partial.take() {
+        // The whole file again: it changed, or the server has no range support.
+        drop_partial(p);
+    }
+    if partial.is_none() {
+        *partial = Some(Partial {
+            file: std::fs::File::create(&tmp_path).map_err(|e| format!("Create error: {e}"))?,
+            hasher: expected.as_ref().map(|(variant, _)| Hasher::new(*variant)),
+            len: 0,
+            etag,
+        });
+    }
+    let p = partial.as_mut().expect("set above");
 
-    match hash_info {
-        Some((HashVariant::Sha1, ref expected)) => {
-            let mut hasher = sha1::Sha1::new();
-            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
-                file.write_all(&chunk)
-                    .map_err(|e| format!("Write error: {e}"))?;
-                size += chunk.len() as u64;
-                hasher.update(&chunk);
-            }
-            let actual = hex::encode(hasher.finalize());
-            if !actual.eq_ignore_ascii_case(expected) {
-                let _ = std::fs::remove_file(&tmp_path);
-                return Err(format!("SHA1 mismatch: expected {expected}, got {actual}"));
-            }
+    let left = item.max_size.map(|max| max.saturating_sub(p.len));
+    let mut stream = limited(resp.bytes_stream(), left);
+    while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
+        if let Err(e) = p.file.write_all(&chunk) {
+            // Part of the chunk may be on disk, so its length is unknown.
+            received.fetch_sub(p.len, Ordering::Relaxed);
+            *partial = None;
+            return Err(format!("Write error: {e}"));
         }
-        Some((HashVariant::Sha256, ref expected)) => {
-            let mut hasher = sha2::Sha256::new();
-            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
-                file.write_all(&chunk)
-                    .map_err(|e| format!("Write error: {e}"))?;
-                size += chunk.len() as u64;
-                hasher.update(&chunk);
-            }
-            let actual = hex::encode(hasher.finalize());
-            if !actual.eq_ignore_ascii_case(expected) {
-                let _ = std::fs::remove_file(&tmp_path);
-                return Err(format!("sha256 mismatch: expected {expected}, got {actual}"));
-            }
+        if let Some(h) = p.hasher.as_mut() {
+            h.update(&chunk);
         }
-        Some((HashVariant::Sha512, ref expected)) => {
-            let mut hasher = sha2::Sha512::new();
-            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
-                file.write_all(&chunk)
-                    .map_err(|e| format!("Write error: {e}"))?;
-                size += chunk.len() as u64;
-                hasher.update(&chunk);
-            }
-            let actual = hex::encode(hasher.finalize());
-            if !actual.eq_ignore_ascii_case(expected) {
-                let _ = std::fs::remove_file(&tmp_path);
-                return Err(format!("sha512 mismatch: expected {expected}, got {actual}"));
-            }
-        }
-        None => {
-            while let Some(chunk) = next_chunk(&mut stream, BODY_IDLE_TIMEOUT).await? {
-                file.write_all(&chunk)
-                    .map_err(|e| format!("Write error: {e}"))?;
-                size += chunk.len() as u64;
-            }
-        }
+        p.len += chunk.len() as u64;
+        received.fetch_add(chunk.len() as u64, Ordering::Relaxed);
     }
 
+    // Complete: from here a failure means bad content, so start over.
+    let Partial { file, hasher, len: size, .. } = partial.take().expect("set above");
     drop(file);
-
-    if is_jar {
-        let f = std::fs::File::open(&tmp_path).map_err(|e| format!("Open error: {e}"))?;
-        if zip::ZipArchive::new(f).is_err() {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err("Not a valid ZIP/JAR archive".into());
-        }
+    let checked = verify_download(&tmp_path, hasher, expected.map(|(_, h)| h), is_jar);
+    if let Err(e) = checked {
+        received.fetch_sub(size, Ordering::Relaxed);
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(e);
     }
 
     if item.dest.exists() {
@@ -444,6 +669,27 @@ async fn download_file_once(
     std::fs::rename(&tmp_path, &item.dest).map_err(|e| format!("Rename error: {e}"))?;
 
     Ok(size)
+}
+
+fn verify_download(
+    tmp_path: &std::path::Path,
+    hasher: Option<Hasher>,
+    expected: Option<String>,
+    is_jar: bool,
+) -> Result<(), String> {
+    if let (Some(hasher), Some(expected)) = (hasher, expected) {
+        let (name, actual) = hasher.finish();
+        if !actual.eq_ignore_ascii_case(&expected) {
+            return Err(format!("{name} mismatch: expected {expected}, got {actual}"));
+        }
+    }
+    if is_jar {
+        let f = std::fs::File::open(tmp_path).map_err(|e| format!("Open error: {e}"))?;
+        if zip::ZipArchive::new(f).is_err() {
+            return Err("Not a valid ZIP/JAR archive".into());
+        }
+    }
+    Ok(())
 }
 
 fn is_permanent_http(err: &str) -> bool {
@@ -642,5 +888,156 @@ mod limit_tests {
         assert_eq!(count(limited(chunks(), Some(8)).collect().await), 2);
         assert_eq!(count(limited(chunks(), None).collect().await), 2);
         assert_eq!(count(limited(chunks(), Some(7)).collect().await), 1);
+    }
+}
+
+#[cfg(test)]
+mod resume_tests {
+    use super::*;
+    use sha2::Digest;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    const BODY: &[u8] = b"0123456789abcdefghij";
+
+    /// Serves one canned answer per connection, then closes it; returns the
+    /// request heads. An answer shorter than its Content-Length is a drop.
+    async fn serve(answers: Vec<Vec<u8>>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/pack.zip?token=secret", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move {
+            let mut heads = Vec::new();
+            for answer in answers {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut head = Vec::new();
+                while !head.ends_with(b"\r\n\r\n") {
+                    head.push(socket.read_u8().await.unwrap());
+                }
+                heads.push(String::from_utf8(head).unwrap().to_lowercase());
+                socket.write_all(&answer).await.unwrap();
+                socket.shutdown().await.unwrap();
+            }
+            heads
+        });
+        (url, task)
+    }
+
+    fn answer(status: &str, headers: &str, length: usize, body: &[u8]) -> Vec<u8> {
+        let mut out = format!("HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n{headers}\r\n").into_bytes();
+        out.extend_from_slice(body);
+        out
+    }
+
+    fn item(name: &str, url: String) -> DownloadItem {
+        let dir = std::env::temp_dir().join(format!("rl-resume-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        DownloadItem::new(url, dir.join("pack.zip"))
+    }
+
+    async fn run(item: &DownloadItem) -> (Result<u64, String>, u64) {
+        let received = AtomicU64::new(0);
+        let result = download_file_with_retry(&reqwest::Client::new(), item, 3, None, &received).await;
+        (result, received.load(Ordering::Relaxed))
+    }
+
+    #[tokio::test]
+    async fn a_dropped_download_continues_where_it_stopped() {
+        let (url, server) = serve(vec![
+            answer("200 OK", "ETag: \"v1\"\r\n", 20, &BODY[..8]),
+            answer("206 Partial Content", "ETag: \"v1\"\r\nContent-Range: bytes 8-19/20\r\n", 12, &BODY[8..]),
+        ])
+        .await;
+        let item = item("continue", url);
+        assert_eq!(run(&item).await, (Ok(20), 20));
+        assert_eq!(std::fs::read(&item.dest).unwrap(), BODY);
+        assert!(!temp_path(&item.dest).exists());
+        let heads = server.await.unwrap();
+        assert!(!heads[0].contains("range:"));
+        assert!(heads[1].contains("range: bytes=8-") && heads[1].contains("if-range: \"v1\""), "{}", heads[1]);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_changed_is_downloaded_from_the_start() {
+        let (url, _server) = serve(vec![
+            answer("200 OK", "ETag: \"v1\"\r\n", 20, b"OLD-OLD-"),
+            answer("200 OK", "ETag: \"v2\"\r\n", 20, BODY),
+        ])
+        .await;
+        let item = item("changed", url);
+        assert_eq!(run(&item).await, (Ok(20), 20));
+        assert_eq!(std::fs::read(&item.dest).unwrap(), BODY);
+    }
+
+    #[tokio::test]
+    async fn the_hash_covers_both_halves_of_a_resumed_file() {
+        let (url, server) = serve(vec![
+            answer("200 OK", "", 20, &BODY[..8]),
+            answer("206 Partial Content", "Content-Range: bytes 8-19/20\r\n", 12, &BODY[8..]),
+        ])
+        .await;
+        let mut item = item("hash", url);
+        item.hashes.insert("sha256".into(), hex::encode(sha2::Sha256::digest(BODY)));
+        assert_eq!(run(&item).await.0, Ok(20));
+        assert!(server.await.unwrap()[1].contains("range: bytes=8-"));
+    }
+
+    #[tokio::test]
+    async fn without_an_etag_or_hash_nothing_is_resumed() {
+        let (url, server) = serve(vec![
+            answer("200 OK", "", 20, &BODY[..8]),
+            answer("200 OK", "", 20, BODY),
+        ])
+        .await;
+        let item = item("unsafe", url);
+        assert_eq!(run(&item).await, (Ok(20), 20));
+        assert!(!server.await.unwrap()[1].contains("range:"));
+    }
+
+    #[tokio::test]
+    async fn an_answer_for_another_range_is_not_appended() {
+        let (url, _server) = serve(vec![
+            answer("200 OK", "ETag: \"v1\"\r\n", 20, &BODY[..8]),
+            answer("206 Partial Content", "ETag: \"v1\"\r\nContent-Range: bytes 0-19/20\r\n", 20, BODY),
+            answer("200 OK", "ETag: \"v1\"\r\n", 20, BODY),
+        ])
+        .await;
+        let item = item("wrong-range", url);
+        assert_eq!(run(&item).await, (Ok(20), 20));
+        assert_eq!(std::fs::read(&item.dest).unwrap(), BODY);
+    }
+
+    #[tokio::test]
+    async fn cancel_ends_a_download_that_receives_nothing() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/pack.zip", listener.local_addr().unwrap());
+        let _held = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            socket.write_all(&answer("200 OK", "", 20, &BODY[..8])).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let item = item("cancel", url);
+        let flag = AtomicBool::new(false);
+        let received = AtomicU64::new(0);
+        let started = Instant::now();
+        let client = reqwest::Client::new();
+        let (result, _) = tokio::join!(download_file_with_retry(&client, &item, 3, Some(&flag), &received), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            flag.store(true, Ordering::SeqCst);
+        });
+        assert_eq!(result, Err("Cancelled".into()));
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(!temp_path(&item.dest).exists());
+    }
+
+    #[test]
+    fn progress_text_shows_size_and_speed() {
+        let mut meter = SpeedMeter::new();
+        meter.update(500_000, meter.at + Duration::from_secs(1));
+        assert_eq!(meter.text(Some(53_100_000)), "0.5 / 53.1 MB · 0.50 MB/s");
+        assert_eq!(meter.text(None), "0.5 MB · 0.50 MB/s");
+    }
+
+    #[test]
+    fn logs_name_only_the_host() {
+        assert_eq!(host_of("https://cdn.example.com/a.jar?token=secret"), "cdn.example.com");
     }
 }

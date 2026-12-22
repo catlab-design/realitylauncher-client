@@ -1,3 +1,15 @@
+## [5.4.14] — 2026-12-22
+
+### Added
+- Downloads of server packs and modpacks show how much has arrived and the current speed.
+- The log records the size, time, speed and host of slow or large downloads and of each batch, to tell a slow connection from a slow server.
+
+### Fixed
+- An interrupted mod or pack download continues where it stopped instead of starting over, when the server supports it. A download that keeps making progress is no longer given up after three interruptions.
+- Server pack archives and `.mrpack` files no longer wait forever when the server stops sending data, and are retried.
+- Cancel works right away even when no data is arriving.
+- Files in the same folder that differ only in their extension no longer share one temporary file while downloading.
+
 ## [5.4.13] — 2026-12-19
 
 ### Added

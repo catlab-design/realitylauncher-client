@@ -344,13 +344,10 @@ fn local_file_matches(target: &std::path::Path, mod_file: &ModpackFile) -> bool 
 }
 
 async fn download_mrpack_file(
-    client: &reqwest::Client,
     mod_file: &ModpackFile,
     instance_dir: &std::path::Path,
+    cancel: &std::sync::atomic::AtomicBool,
 ) -> Result<(), String> {
-    use sha1::Digest as Sha1Digest;
-    use std::io::Write;
-
     let target = safe_instance_path(instance_dir, &mod_file.path)
         .map(crate::cloud::honor_disabled)
         .ok_or("Unsafe file path")?;
@@ -363,83 +360,12 @@ async fn download_mrpack_file(
         .iter()
         .find(|u| u.starts_with("http"))
         .ok_or("No download URL")?;
-    let resp = client
-        .get(url)
-        .header("User-Agent", "RealityLauncher/2.0")
-        .send()
+    let mut item = crate::download::DownloadItem::new(url.clone(), target).with_label(mod_file.path.clone());
+    item.hashes = mod_file.hashes.clone();
+    crate::download::download_with_progress(&item, mod_file.file_size, 3, Some(cancel), |_, _| {})
         .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
-
-    let tmp_path = target.with_extension("tmp");
-    if tmp_path.exists() {
-        let _ = std::fs::remove_file(&tmp_path);
-    }
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).ok();
-    }
-
-    let mut file = std::fs::File::create(&tmp_path).map_err(|e| e.to_string())?;
-    let mut stream = resp.bytes_stream();
-    let is_jar = mod_file.path.ends_with(".jar");
-    let mut hash_algo = if let Some(s) = mod_file.hashes.get("sha1") {
-        Some((HashState::Sha1(sha1::Sha1::new()), s.clone()))
-    } else if let Some(s) = mod_file.hashes.get("sha256") {
-        Some((HashState::Sha256(sha2::Sha256::new()), s.clone()))
-    } else if let Some(s) = mod_file.hashes.get("sha512") {
-        Some((HashState::Sha512(sha2::Sha512::new()), s.clone()))
-    } else {
-        None
-    };
-
-    use futures_util::StreamExt;
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| e.to_string())?;
-        file.write_all(&chunk).map_err(|e| e.to_string())?;
-        if let Some((ref mut state, _)) = hash_algo {
-            match state {
-                HashState::Sha1(h) => h.update(&chunk),
-                HashState::Sha256(h) => h.update(&chunk),
-                HashState::Sha512(h) => h.update(&chunk),
-            }
-        }
-    }
-    drop(file);
-
-    if let Some((state, expected)) = hash_algo {
-        let actual = match state {
-            HashState::Sha1(h) => hex::encode(h.finalize()),
-            HashState::Sha256(h) => hex::encode(h.finalize()),
-            HashState::Sha512(h) => hex::encode(h.finalize()),
-        };
-        if !actual.eq_ignore_ascii_case(&expected) {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err(format!("hash mismatch (expected {expected}, got {actual})"));
-        }
-    }
-
-    if is_jar {
-        let f = std::fs::File::open(&tmp_path).map_err(|e| e.to_string())?;
-        if zip::ZipArchive::new(f).is_err() {
-            let _ = std::fs::remove_file(&tmp_path);
-            return Err("Not a valid ZIP/JAR archive".into());
-        }
-    }
-
-    if target.exists() {
-        let _ = std::fs::remove_file(&target);
-    }
-    std::fs::rename(&tmp_path, &target).map_err(|e| e.to_string())
+        .map(|_| ())
 }
-
-enum HashState {
-    Sha1(sha1::Sha1),
-    Sha256(sha2::Sha256),
-    Sha512(sha2::Sha512),
-}
-
 
 fn parse_mrpack_index(archive: &mut zip::ZipArchive<fs::File>) -> Result<MrpackIndex, String> {
     let mut entry = archive
@@ -480,7 +406,6 @@ async fn apply_mrpack_to_dir(
     use futures_util::StreamExt;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    let client = crate::http_client::HTTP_CLIENT.clone();
     let total = index.files.len();
     let done = AtomicUsize::new(0);
     let target_dir_owned = target_dir.to_path_buf();
@@ -496,7 +421,6 @@ async fn apply_mrpack_to_dir(
     
     let failed: Vec<(String, String)> = futures_util::stream::iter(index.files.clone())
         .map(|mod_file| {
-            let client = client.clone();
             let target_dir = target_dir_owned.clone();
             let done = &done;
             async move {
@@ -509,7 +433,7 @@ async fn apply_mrpack_to_dir(
                 if cancel.load(Ordering::SeqCst) {
                     return None;
                 }
-                let result = download_mrpack_file(&client, &mod_file, &target_dir).await;
+                let result = download_mrpack_file(&mod_file, &target_dir, cancel).await;
                 let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                 let percent = if total > 0 { ((n * 90) / total) as u32 } else { 0 };
                 emit_progress_counted(
@@ -568,36 +492,14 @@ pub async fn install_mrpack_url_into_dir(
 ) -> Result<MrpackApplyReport, String> {
     // Cancellation is scoped to the caller's per-operation token — creating a
     // fresh token here would make this deep sync immune to the UI Cancel.
-    let client = crate::http_client::HTTP_CLIENT.clone();
-    let resp = client
-        .get(url)
-        .header("User-Agent", "RealityLauncher/2.0")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
-    // Stream the (potentially large, fully-embedded) server .mrpack in chunks
-    // so Cancel is honored mid-download — reading it as one blob left cancel
-    // dead until the whole pack finished downloading.
-    let mut bytes: Vec<u8> = Vec::with_capacity(resp.content_length().unwrap_or(0) as usize);
-    {
-        use futures_util::StreamExt;
-        let mut stream = resp.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            if cancel.load(Ordering::SeqCst) {
-                return Err(CANCELLED_SENTINEL.to_string());
-            }
-            let chunk = chunk.map_err(|e| e.to_string())?;
-            bytes.extend_from_slice(&chunk);
-        }
-    }
-
     let temp_dir = std::env::temp_dir().join("mlauncher-modpacks");
     fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
     let temp_path = temp_dir.join(format!("server-{}.mrpack", now_ms()));
-    fs::write(&temp_path, &bytes).map_err(|e| e.to_string())?;
+    let item = crate::download::DownloadItem::new(url.to_string(), temp_path.clone());
+    crate::download::download_with_progress(&item, 0, 3, Some(cancel), |_, detail| {
+        crate::cloud::emit_sync_progress(app, "sync-download", detail, None, None, None, None);
+    })
+    .await?;
 
     let file = fs::File::open(&temp_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
@@ -942,7 +844,7 @@ async fn install_cf_modpack(app: &tauri::AppHandle, file_path: &str) -> ModpackI
             items,
             &config,
             Some(cancel.flag_arc()),
-            |current, total, _label| {
+            |current, total, detail| {
                 let percent = if total > 0 {
                     ((current * 90) / total) as u32
                 } else {
@@ -951,7 +853,7 @@ async fn install_cf_modpack(app: &tauri::AppHandle, file_path: &str) -> ModpackI
                 emit_progress_counted(
                     app,
                     "downloading",
-                    &format!("({current}/{total}) mods"),
+                    &format!("({current}/{total}) mods {detail}"),
                     percent,
                     Some(current),
                     Some(total),
@@ -1502,9 +1404,9 @@ async fn install_prism_instance(app: &tauri::AppHandle, file_path: &str) -> Modp
             concurrency: crate::config::get_max_concurrent_downloads(),
             max_retries: 2,
         };
-        let result = crate::download::download_batch(items, &config, Some(cancel.flag_arc()), |current, total, _| {
+        let result = crate::download::download_batch(items, &config, Some(cancel.flag_arc()), |current, total, detail| {
             let percent = 85 + if total > 0 { (current * 14 / total) as u32 } else { 0 };
-            emit_progress_counted(app, "downloading", &format!("({current}/{total}) mods"), percent, Some(current), Some(total));
+            emit_progress_counted(app, "downloading", &format!("({current}/{total}) mods {detail}"), percent, Some(current), Some(total));
         })
         .await;
         failed.extend(result.failed.into_iter().map(|(label, _)| label));

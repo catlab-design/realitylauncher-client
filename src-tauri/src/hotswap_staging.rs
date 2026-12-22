@@ -190,25 +190,8 @@ fn verify_staged(w: &Want, path: &Path) -> Result<(), String> {
 
 /// Download one pack file to `dest`; `stage_with` verifies it against the manifest.
 async fn download_file(w: Want, dest: PathBuf) -> Result<(), String> {
-    use futures_util::StreamExt;
-    use std::io::Write;
-    let resp = crate::http_client::HTTP_CLIENT
-        .get(&w.url)
-        .header("User-Agent", "RealityLauncher/2.0")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("HTTP {}", resp.status()));
-    }
-    let mut out = fs::File::create(&dest).map_err(|e| e.to_string())?;
-    let mut stream = resp.bytes_stream();
-    while let Some(chunk) = stream.next().await {
-        out.write_all(&chunk.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    }
-    out.flush().map_err(|e| e.to_string())?;
-    drop(out);
-    Ok(())
+    let item = crate::download::DownloadItem::new(w.url, dest).with_label(w.path);
+    crate::download::download_with_progress(&item, 0, 3, None, |_, _| {}).await.map(|_| ())
 }
 
 /// Stage the changed files of `manifest` for the next launch (see module docs).

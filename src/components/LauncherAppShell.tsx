@@ -475,9 +475,11 @@ function LauncherAppShellImpl({
         } as any)
       : "";
     // t() echoes unknown keys (e.g. "sync-complete"); fall back to the backend's own text.
+    // While downloading, `task` is the size and speed, e.g. "12.3 / 53.1 MB · 0.52 MB/s".
+    const detail = installProgress.type === "sync-download" && installProgress.task ? ` ${installProgress.task}` : "";
     const message =
       translated && translated !== installProgress.type
-        ? translated
+        ? translated + detail
         : installProgress.message || installProgress.task || installProgress.type || "";
     return (
       <ProgressToastCard
