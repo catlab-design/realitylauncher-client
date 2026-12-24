@@ -811,6 +811,7 @@ declare global {
         error?: string;
       }>;
       isDevMode: () => Promise<boolean>;
+      rendererReady: () => Promise<void>;
       linuxPerfTools: () => Promise<{ linux: boolean; mangohud: boolean; gamemode: boolean; wayland: boolean }>;
       checkForUpdates: () => Promise<void>;
       downloadUpdate: () => Promise<void>;

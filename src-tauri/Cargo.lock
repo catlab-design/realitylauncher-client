@@ -2610,6 +2610,7 @@ dependencies = [
  "flate2",
  "fs4",
  "futures-util",
+ "gtk",
  "hex",
  "image",
  "log",
@@ -2633,6 +2634,7 @@ dependencies = [
  "tokio",
  "url",
  "urlencoding",
+ "webkit2gtk",
  "zip",
 ]
 

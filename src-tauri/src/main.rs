@@ -34,6 +34,7 @@ mod rlpack;
 mod modrinth;
 mod op_guard;
 mod perf_tools;
+mod renderer;
 mod social;
 mod hotswap;
 mod hotswap_channel;
@@ -51,10 +52,9 @@ mod window;
 fn main() {
     #[cfg(target_os = "linux")]
     {
-        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-        }
+        renderer::run_probe_if_requested();
         wayland::configure_launcher(config::config_get().native_wayland);
+        renderer::configure();
     }
 
     let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
@@ -113,6 +113,7 @@ fn main() {
             launcher::get_app_version,
             launcher::is_dev_mode,
             perf_tools::linux_perf_tools,
+            renderer::renderer_ready,
             launcher::browse_java,
             launcher::instances_preinstall,
             
@@ -249,6 +250,8 @@ fn main() {
         .setup(|app| {
             domains::start(app.handle().clone());
             telemetry::track_app_open();
+            #[cfg(target_os = "linux")]
+            renderer::spawn_probe_if_needed();
             Ok(())
         })
         .build(tauri::generate_context!())
