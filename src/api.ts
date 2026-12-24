@@ -335,6 +335,7 @@ export const api = {
     checkLatestVersion: () => invoke<any>('check_latest_version'),
     getAppVersion: () => invoke<string>('get_app_version'),
     isDevMode: () => invoke<boolean>('is_dev_mode'),
+    rendererReady: () => invoke<void>('renderer_ready'),
     linuxPerfTools: () => invoke<{ linux: boolean; mangohud: boolean; gamemode: boolean; wayland: boolean }>('linux_perf_tools'),
     downloadUpdate: () => invoke<any>('download_update'),
     installUpdate: (auto?: boolean) => invoke<any>('install_update', { auto }),

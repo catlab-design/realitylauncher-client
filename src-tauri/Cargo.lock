@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "ml-tauri-poc"
-version = "5.4.14"
+version = "5.4.15"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -2610,6 +2610,7 @@ dependencies = [
  "flate2",
  "fs4",
  "futures-util",
+ "gtk",
  "hex",
  "image",
  "log",
@@ -2633,6 +2634,7 @@ dependencies = [
  "tokio",
  "url",
  "urlencoding",
+ "webkit2gtk",
  "zip",
 ]
 

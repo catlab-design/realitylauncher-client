@@ -1,6 +1,6 @@
 [package]
 name = "ml-tauri-poc"
-version = "5.4.14"
+version = "5.4.15"
 description = "ML-Launcher POC with Tauri + Rust"
 edition = "2021"
 
@@ -55,6 +55,11 @@ fs4 = "0.13"
 [target.'cfg(windows)'.dependencies]
 # ShellExecuteW for open_url, so links never go through cmd.exe.
 open = "5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Same versions as wry; used by the renderer check (renderer.rs).
+gtk = "0.18"
+webkit2gtk = { version = "2.0.2", features = ["v2_38"] }
 
 [features]
 default = ["custom-protocol"]

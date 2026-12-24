@@ -35,6 +35,7 @@ pub mod rlpack;
 pub mod modrinth;
 pub mod op_guard;
 pub mod perf_tools;
+pub mod renderer;
 pub mod social;
 pub mod tab_badge;
 pub mod telemetry;

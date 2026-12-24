@@ -1,3 +1,8 @@
+## [5.4.15] — 2026-12-24
+
+### Changed
+- Linux: the launcher now checks once, in the background, whether WebKitGTK's faster DMABuf renderer works on this PC, and uses it from the next start if it does. It stays off (`WEBKIT_DISABLE_DMABUF_RENDERER=1`, as before) with NVIDIA's proprietary driver, on native Wayland, on remote displays, when the check fails, and when a start with it on never drew the window. The check runs again after a launcher, WebKitGTK, Mesa, kernel or GPU change. A `WEBKIT_DISABLE_DMABUF_RENDERER` you set yourself is left alone.
+
 ## [5.4.14] — 2026-12-22
 
 ### Added

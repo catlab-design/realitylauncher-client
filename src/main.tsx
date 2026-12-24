@@ -18,3 +18,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <LauncherApp />
     </React.StrictMode>
 );
+
+// Two frames: the second one runs only after the first was presented.
+requestAnimationFrame(() => requestAnimationFrame(() => {
+    void window.api?.rendererReady().catch(() => undefined);
+}));
