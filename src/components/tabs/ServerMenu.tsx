@@ -355,6 +355,7 @@ export function ServerMenu({
                 }
             }
             const refreshResult = await window.api?.authRefreshToken?.();
+            if (refreshResult?.ok) useAuthStore.getState().rememberLiveTokens(refreshResult.account as AuthSession | undefined);
             if (refreshResult && refreshResult.ok === false) {
                 const refreshErr = typeof refreshResult.error === "string" ? refreshResult.error : "";
                 toast.error(refreshErr || t('session_expired_login_server'));
