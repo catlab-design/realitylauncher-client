@@ -1,3 +1,8 @@
+## [5.4.16] — 2026-12-31
+
+### Fixed
+- Selecting a Microsoft account in the account list no longer brings back an old, expired sign-in. The launcher renewed the sign-in but kept the old one in the list, and selecting the account put it back.
+
 ## [5.4.15] — 2026-12-24
 
 ### Changed
