@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { type AuthSession } from "../types/launcher";
+import { withLiveTokens } from "../lib/accountTokens";
 
 interface AuthState {
   session: AuthSession | null;
@@ -11,6 +12,8 @@ interface AuthState {
   addAccount: (account: AuthSession) => void;
   removeAccount: (uuid: string, authType: string) => void;
   updateAccount: (account: AuthSession) => void;
+  /** Copies tokens the backend has renewed into the remembered account. */
+  rememberLiveTokens: (live: AuthSession | null | undefined) => void;
   logout: () => void;
 }
 
@@ -99,6 +102,13 @@ export const useAuthStore = create<AuthState>()(
                 : state.session,
           };
         });
+      },
+
+      rememberLiveTokens: (live) => {
+        set((state) => ({
+          accounts: state.accounts.map((account) => withLiveTokens(account, live)),
+          session: state.session && withLiveTokens(state.session, live),
+        }));
       },
 
       logout: () => set({ session: null }),
