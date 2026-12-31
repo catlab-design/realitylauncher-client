@@ -1,11 +1,8 @@
 export { AccountTab } from "./AccountTab";
 export { AppearanceTab } from "./AppearanceTab";
 export { GameTab } from "./GameTab";
-export { ConnectionsTab } from "./ConnectionsTab";
-export { LanguageTab } from "./LanguageTab";
+export { SoundTab } from "./SoundTab";
 export { LauncherTab } from "./LauncherTab";
-export { UpdateTab } from "./UpdateTab";
 export { ResourcesTab } from "./ResourcesTab";
 export { JavaTab } from "./JavaTab";
 export type { SettingsTabProps, AccountTabProps } from "./AccountTab";
-export type { GameTabProps } from "./GameTab";

@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CONTENT_SOURCES, type ContentSource, type ProjectType } from "./types";
 import { PROJECT_TABS } from "./constants";
 import { playClick } from "../../../lib/sounds";
+import { MaterialSymbol } from "../../ui/MaterialSymbol";
 import { FilterMenu } from "./FilterMenu";
 import { useMotionPreset } from "../../../lib/motion";
 
@@ -118,7 +119,7 @@ export function ExploreToolbar({
     }, [sourceOpen]);
     const currentSource = SOURCES.find((s) => s.id === contentSource) ?? SOURCES[0];
 
-    const control = "h-11 rounded-xl text-sm font-semibold flex items-center gap-2 transition hover:brightness-105 active:scale-[0.98]";
+    const control = "h-11 rounded-xl text-[15px] font-medium flex items-center gap-2 transition hover:brightness-105 active:scale-[0.98]";
     const controlStyle = { backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface };
 
     return (
@@ -129,7 +130,7 @@ export function ExploreToolbar({
                     <h1 className="font-display text-2xl shrink-0 md:mr-3" style={{ color: colors.onSurface }}>{t('install_tab')}</h1>
                 )}
                 <div className="flex-1 relative min-w-[220px]">
-                    <i className="fa-solid fa-magnifying-glass text-sm absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: colors.onSurfaceVariant }}></i>
+                    <MaterialSymbol name="search" className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" style={{ backgroundColor: colors.onSurfaceVariant }} />
                     <input
                         type="text"
                         placeholder={searchPlaceholder ?? t('search_placeholder').replace('{type}', projectTypeLabel)}
@@ -176,7 +177,7 @@ export function ExploreToolbar({
                                 <BrandMark src={currentSource.icon} color={currentSource.color} />
                                 {currentSource.label}
                             </span>
-                            <i className={`fa-solid fa-chevron-down text-xs transition-transform duration-200 ${sourceOpen ? "rotate-180" : ""}`} style={{ color: colors.onSurfaceVariant }} />
+                            <MaterialSymbol name="keyboard_arrow_down" className={`w-5 h-5 transition-transform duration-200 ${sourceOpen ? "rotate-180" : ""}`} style={{ backgroundColor: colors.onSurfaceVariant }} />
                         </button>
                         <AnimatePresence>
                             {sourceOpen && (
@@ -185,8 +186,8 @@ export function ExploreToolbar({
                                     role="listbox"
                                     variants={m.popover("bottom-end")}
                                     {...m.states}
-                                    className="absolute right-0 top-full mt-2 z-50 w-full min-w-52 p-1.5 rounded-xl shadow-[0_16px_40px_-12px_rgba(0,0,0,0.4)]"
-                                    style={{ backgroundColor: colors.surfaceContainerHigh }}
+                                    className="absolute right-0 top-full mt-2 z-50 w-full min-w-52 p-1.5 rounded-xl"
+                                    style={{ backgroundColor: colors.surfaceContainerHigh, border: `1px solid ${colors.outline}55` }}
                                 >
                                     {SOURCES.map((source) => {
                                         const active = source.id === contentSource;
@@ -197,12 +198,12 @@ export function ExploreToolbar({
                                                 role="option"
                                                 aria-selected={active}
                                                 onClick={() => { playClick(); setSourceOpen(false); if (!active) onContentSourceChange(source.id); }}
-                                                className="w-full h-11 px-3 rounded-lg flex items-center gap-2.5 text-[15px] font-semibold transition-colors hover:bg-black/5"
+                                                className="w-full h-11 px-3 rounded-lg flex items-center gap-2.5 text-[15px] font-medium transition-colors hover:bg-black/5"
                                                 style={{ backgroundColor: active ? colors.surfaceContainerHighest : undefined, color: colors.onSurface }}
                                             >
                                                 <BrandMark src={source.icon} color={source.color} />
                                                 <span className="flex-1 text-left">{source.label}</span>
-                                                {active && <i className="fa-solid fa-check text-sm" style={{ color: colors.onSurfaceVariant }} />}
+                                                {active && <MaterialSymbol name="check" style={{ backgroundColor: colors.onSurfaceVariant }} />}
                                             </button>
                                         );
                                     })}
@@ -215,8 +216,8 @@ export function ExploreToolbar({
 
             {/* Row 2: project type tabs + paging */}
             <div className="flex flex-col lg:flex-row lg:items-end gap-3 border-b" style={{ borderColor: colors.outlineVariant }}>
-                <div className="overflow-x-auto no-scrollbar">
-                    <div role="tablist" className="flex items-end gap-6 min-w-max">
+                <div>
+                    <div role="tablist" className="flex flex-wrap items-end gap-x-7">
                         {PROJECT_TABS.filter((tab) => !projectTypes || projectTypes.includes(tab.id)).map((tab) => {
                             const active = projectType === tab.id;
                             const TabIcon = tab.icon;
@@ -226,10 +227,10 @@ export function ExploreToolbar({
                                     onClick={() => { playClick(); onProjectTypeChange(tab.id); }}
                                     role="tab"
                                     aria-selected={active}
-                                    className="relative pt-1 pb-3 text-[15px] font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                                    className="relative pt-1 pb-3 text-base font-medium flex items-center gap-2 whitespace-nowrap transition-colors"
                                     style={{ color: active ? colors.onSurface : colors.onSurfaceVariant }}
                                 >
-                                    <TabIcon className="w-4.5 h-4.5" />
+                                    <TabIcon className="w-5.5 h-5.5" />
                                     <span>{t(tab.labelKey as TranslationKey)}</span>
                                     {active && (
                                         <motion.span
@@ -257,7 +258,7 @@ export function ExploreToolbar({
                             className="h-8 px-3 rounded-lg text-[13px] font-semibold flex items-center gap-1.5"
                             style={{ backgroundColor: colors.secondary, color: "#111" }}
                         >
-                            <i className="fa-solid fa-filter text-xs" />
+                            <MaterialSymbol name="filter_alt" className="w-4 h-4" />
                             {t("filters" as TranslationKey)}
                         </motion.span>
                     )}
@@ -266,8 +267,8 @@ export function ExploreToolbar({
                     {onLayoutChange && (
                         <div className="h-10 p-1 rounded-xl flex items-center gap-0.5" style={{ backgroundColor: colors.surfaceContainerHighest }}>
                             {([
-                                { id: "grid" as const, icon: "fa-table-cells-large", label: "Grid" },
-                                { id: "list" as const, icon: "fa-list", label: "List" },
+                                { id: "grid" as const, icon: "grid_view" as const, label: "Grid" },
+                                { id: "list" as const, icon: "view_list" as const, label: "List" },
                             ]).map((opt) => (
                                 <button
                                     key={opt.id}
@@ -290,7 +291,7 @@ export function ExploreToolbar({
                                             style={{ backgroundColor: colors.surface, boxShadow: "0 1px 3px rgba(0,0,0,0.12)" }}
                                         />
                                     )}
-                                    <i className={`fa-solid ${opt.icon} text-sm`} />
+                                    <MaterialSymbol name={opt.icon} />
                                 </button>
                             ))}
                         </div>
@@ -323,7 +324,7 @@ export function ExploreToolbar({
                                 className="w-8 h-8 rounded-lg flex items-center justify-center disabled:opacity-35 pressable hover:bg-black/5"
                                 style={{ color: colors.onSurface }}
                             >
-                                <i className="fa-solid fa-chevron-left text-xs"></i>
+                                <MaterialSymbol name="chevron_left" className="w-5 h-5" />
                             </button>
                             <span className="px-2 text-sm font-semibold tabular-nums" style={{ color: colors.onSurface }}>
                                 {page}<span style={{ color: colors.onSurfaceVariant }}> / {totalPages}</span>
@@ -337,7 +338,7 @@ export function ExploreToolbar({
                                 className="w-8 h-8 rounded-lg flex items-center justify-center disabled:opacity-35 pressable hover:bg-black/5"
                                 style={{ color: colors.onSurface }}
                             >
-                                <i className="fa-solid fa-chevron-right text-xs"></i>
+                                <MaterialSymbol name="chevron_right" className="w-5 h-5" />
                             </button>
                         </div>
                     )}

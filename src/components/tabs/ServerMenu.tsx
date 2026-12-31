@@ -1,3 +1,4 @@
+import { tint } from "../../lib/utils";
 import React, { useState, useEffect } from "react";
 import { apiUrl } from "../../lib/apiBase";
 import { useShallow } from "zustand/react/shallow";
@@ -832,7 +833,7 @@ export function ServerMenu({
                             aria-selected={active}
                             onClick={() => { playClick(); setActiveTabState(tab.id); }}
                             className="pressable relative isolate flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap"
-                            style={{ color: active ? colors.surface : colors.onSurfaceVariant }}
+                            style={{ color: active ? "#111" : colors.onSurface }}
                         >
                             {/* Active pill. Not a shared layoutId: it was measured mid page-transition
                                 (the page scales/moves in) and could settle a few px off the track. */}
@@ -843,7 +844,7 @@ export function ServerMenu({
                                     animate={{ opacity: 1, scale: 1 }}
                                     transition={m.tabIndicator}
                                     className="absolute inset-0 -z-10 rounded-lg"
-                                    style={{ backgroundColor: colors.onSurface }}
+                                    style={{ backgroundColor: colors.secondary }}
                                 />
                             )}
                             <span>{tab.label}</span>
@@ -851,7 +852,7 @@ export function ServerMenu({
                                 <span
                                     className="min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums"
                                     style={active
-                                        ? { backgroundColor: colors.secondary, color: "#111" }
+                                        ? { backgroundColor: "#111", color: "#fff" }
                                         : { backgroundColor: colors.surfaceContainerHighest, color: colors.onSurfaceVariant }}
                                 >
                                     {tab.count}
@@ -1065,7 +1066,7 @@ export function ServerMenu({
                                                 borderColor: "transparent",
                                                 letterSpacing: "0.15em"
                                             }}
-                                            onFocus={(e) => e.currentTarget.style.borderColor = colors.primary + "60"}
+                                            onFocus={(e) => e.currentTarget.style.borderColor = tint(colors.primary, "60")}
                                             onBlur={(e) => e.currentTarget.style.borderColor = "transparent"}
                                             autoFocus
                                             maxLength={32}

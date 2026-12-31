@@ -404,18 +404,18 @@ fn read_log_lines(path: &Path, from: u64) -> serde_json::Value {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_read_latest_log(instance_id: String) -> serde_json::Value {
     read_log_lines(&latest_log_path(&instance_id), 0)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_tail_log(instance_id: String, from: u64) -> serde_json::Value {
     read_log_lines(&latest_log_path(&instance_id), from)
 }
 
 /// The launcher's own log of the last launch of this instance (`launch_log`).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_tail_launch_log(instance_id: String, from: u64) -> serde_json::Value {
     read_log_lines(
         &crate::launch_log::path_for(&crate::instances::get_instance_dir(&instance_id)),

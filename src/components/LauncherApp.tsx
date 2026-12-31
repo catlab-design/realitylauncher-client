@@ -3,7 +3,6 @@ import gsap from "gsap";
 import { toast } from "react-hot-toast";
 import { MotionConfig } from "framer-motion";
 
-import { LoadingScreen } from "./ui/LoadingScreen";
 import { ErrorBoundary as UIErrorBoundary } from "./ui/ErrorBoundary";
 import { LauncherAppOverlays } from "./LauncherAppOverlays";
 import { LauncherAppShell } from "./LauncherAppShell";
@@ -73,7 +72,7 @@ function LauncherAppContent() {
     updateAccount: s.updateAccount,
     removeAccount: s.removeAccount,
   })));
-  const { activeTab, setActiveTab, settingsTab, setSettingsTab, modals, openModal, closeModal, lastContentTab, setLastContentTab } = useUiStore(useShallow((s) => ({
+  const { activeTab, setActiveTab, settingsTab, setSettingsTab, modals, openModal, closeModal, setLastContentTab } = useUiStore(useShallow((s) => ({
     activeTab: s.activeTab,
     setActiveTab: s.setActiveTab,
     settingsTab: s.settingsTab,
@@ -81,12 +80,24 @@ function LauncherAppContent() {
     modals: s.modals,
     openModal: s.openModal,
     closeModal: s.closeModal,
-    lastContentTab: s.lastContentTab,
     setLastContentTab: s.setLastContentTab,
   })));
 
   const [isLoading, setIsLoading] = useState(true);
   const [authBootstrapComplete, setAuthBootstrapComplete] = useState(false);
+
+  useEffect(() => {
+    void window.api?.checkLatestVersion?.().catch(() => {});
+    const openLauncher = async () => {
+      try {
+        await window.api?.windowSetMainMode?.();
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    if (window.__splash) void window.__splash.open(openLauncher, import.meta.env.VITE_PERF_BENCH === "1");
+    else void openLauncher();
+  }, []);
 
   const { t } = useTranslation(config.language);
   const { handleCancelInstall, handleRepair } = useGameEvents({
@@ -100,8 +111,7 @@ function LauncherAppContent() {
     installingInstanceId,
     setInstallingInstanceId,
   });
-  const settingsDialogOpen = activeTab === "settings";
-  const contentTab = activeTab === "settings" ? lastContentTab : activeTab;
+  const contentTab = activeTab;
 
   const [selectedServer, setSelectedServer] = useState<Server | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<GameInstance | null>(null);
@@ -201,10 +211,6 @@ function LauncherAppContent() {
     });
   }, []);
 
-  const handleCloseSettingsDialog = useCallback(() => {
-    setActiveTab(contentTab);
-  }, [contentTab, setActiveTab]);
-
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxTab, setInboxTab] = useState<'news' | 'system'>('news');
   const [announcements, setAnnouncements] = useState<any[]>([]);
@@ -241,7 +247,7 @@ function LauncherAppContent() {
   // Always a dark bar, whatever the theme: the white logo and white text stay readable.
   const titleBarColors = useMemo(() => {
     return {
-      background: 'rgba(12, 12, 14, 0.5)',
+      background: '#0c0c0e',
       border: '#26262a',
       text: '#f5f5f5',
       muted: '#b4b4bb',
@@ -277,7 +283,7 @@ function LauncherAppContent() {
           return;
         } else {
           toast(t('update_available_toast').replace('{version}', data.version), {
-            icon: "\u2b06\ufe0f",
+            icon: <i className="fa-solid fa-arrow-up"></i>,
             duration: 8000,
             id: "global-update-available",
           });
@@ -301,6 +307,8 @@ function LauncherAppContent() {
   // (the user can say "later"). While a game is running, or after "later", it installs
   // silently when the launcher closes instead.
   const startAutoInstall = async (version: string) => {
+    // A manual download also lands here: a dev build must never run the released installer.
+    if (import.meta.env.DEV) return;
     const windowApi = (window as any).api;
     const deferToExit = () => {
       void windowApi?.setInstallUpdateOnExit?.(true);
@@ -339,7 +347,7 @@ function LauncherAppContent() {
             </button>
           </div>
         ),
-        { id: "global-update-restart", duration: Infinity, icon: "\u2b06\ufe0f" },
+        { id: "global-update-restart", duration: Infinity, icon: <i className="fa-solid fa-arrow-up"></i> },
       );
     render();
     const timer = setInterval(async () => {
@@ -360,6 +368,8 @@ function LauncherAppContent() {
   // the next attempt should come sooner (something failed).
   const runAutoUpdate = useStableCallback(async (): Promise<boolean> => {
     const windowApi = (window as any).api;
+    // A dev build must never replace itself with the released installer.
+    if (import.meta.env.DEV) return false;
     if (!useConfigStore.getState().autoUpdateEnabled || autoUpdateBusyRef.current) return false;
     autoUpdateBusyRef.current = true;
     try {
@@ -370,7 +380,7 @@ function LauncherAppContent() {
       if (autoUpdateVersionRef.current === version) return false;
 
       toast(t('downloading_update'), {
-        icon: "\u2b07\ufe0f",
+        icon: <i className="fa-solid fa-download"></i>,
         duration: 4000,
         id: "global-update-downloading",
       });
@@ -470,6 +480,18 @@ function LauncherAppContent() {
       cancelled = true;
     };
   }, []);
+
+  // The sign-in screens cover the page area, so picking another page leaves them.
+  const authTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (authTabRef.current === activeTab) return;
+    authTabRef.current = activeTab;
+    setLoginDialogOpen(false);
+    setCatIDLoginOpen(false);
+    setCatIDRegisterOpen(false);
+    setForgotPasswordOpen(false);
+    setLinkCatIDOpen(false);
+  }, [activeTab]);
 
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -792,6 +814,7 @@ function LauncherAppContent() {
 
   useEffect(() => {
     const checkPostUpdate = async () => {
+      if (import.meta.env.DEV) return;
       const currentVersion = await window.api?.getAppVersion?.();
       if (!currentVersion) return;
 
@@ -1433,12 +1456,7 @@ function LauncherAppContent() {
     handleLinkCatID: useStableCallback(handleLinkCatID),
   };
 
-  if (isLoading) {
-    return <LoadingScreen onComplete={() => {
-        setIsLoading(false);
-        if (window.api?.windowSetMainMode) window.api.windowSetMainMode();
-    }} themeColor={colors.secondary} />;
-  }
+  if (isLoading) return null;
 
   return (
     <div ref={rootRef} className="h-screen flex flex-col overflow-hidden bg-surface relative z-0" style={{ backgroundColor: colors.surface }}>
@@ -1542,8 +1560,6 @@ function LauncherAppContent() {
         handleLogout={stable.handleLogout}
         updateConfig={stable.updateConfig}
         contentTab={contentTab}
-        settingsDialogOpen={settingsDialogOpen}
-        onCloseSettingsDialog={handleCloseSettingsDialog}
         news={news}
         servers={servers}
         selectedServer={selectedServer}

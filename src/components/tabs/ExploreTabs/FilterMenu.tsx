@@ -4,7 +4,9 @@ import { useTranslation } from "../../../hooks/useTranslation";
 import type { TranslationKey } from "../../../i18n/translations";
 import { CATEGORIES, LOADERS, ENVIRONMENTS, MC_VERSIONS, SORT_OPTIONS } from "./filterOptions";
 import { FilterPopoverItem } from "./FilterPopover";
+import { SortIcon } from "./SortIcons";
 import { playClick } from "../../../lib/sounds";
+import { MaterialSymbol } from "../../ui/MaterialSymbol";
 import { useMotionPreset } from "../../../lib/motion";
 
 interface FilterMenuProps {
@@ -28,7 +30,7 @@ interface FilterMenuProps {
 function SectionTitle({ colors, label }: { colors: any; label: string }) {
     return (
         <div
-            className="px-1 pb-1.5 mb-1 text-[10px] font-black uppercase tracking-[0.18em] border-b"
+            className="px-1 pb-1.5 mb-1 text-[13px] font-medium border-b"
             style={{ color: colors.onSurfaceVariant, borderColor: colors.outline + "20" }}
         >
             {label}
@@ -106,7 +108,7 @@ export function FilterMenu({
             <button
                 type="button"
                 onClick={() => { playClick(); setOpen(o => !o); }}
-                className="h-11 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 transition hover:brightness-105 active:scale-[0.98] relative"
+                className="h-11 px-4 rounded-xl text-[15px] font-medium flex items-center gap-2 transition hover:brightness-105 active:scale-[0.98] relative"
                 style={{
                     backgroundColor: colors.surfaceContainerHighest,
                     color: colors.onSurface,
@@ -114,7 +116,7 @@ export function FilterMenu({
                 aria-expanded={open ? "true" : "false"}
                 aria-haspopup="dialog"
             >
-                <i className="fa-solid fa-filter text-xs" style={{ color: colors.onSurfaceVariant }} />
+                <MaterialSymbol name="filter_alt" style={{ backgroundColor: colors.onSurfaceVariant }} />
                 <span className="whitespace-nowrap">{t("filter" as TranslationKey)}</span>
                 {activeCount > 0 && (
                     <span
@@ -124,7 +126,7 @@ export function FilterMenu({
                         {activeCount}
                     </span>
                 )}
-                <i className={`fa-solid fa-chevron-down text-xs transition-transform duration-200 ${open ? "rotate-180" : ""}`} style={{ color: colors.onSurfaceVariant }} />
+                <MaterialSymbol name="keyboard_arrow_down" className={`w-5 h-5 transition-transform duration-200 ${open ? "rotate-180" : ""}`} style={{ backgroundColor: colors.onSurfaceVariant }} />
             </button>
 
             <AnimatePresence>
@@ -133,18 +135,17 @@ export function FilterMenu({
                         key="filter-menu"
                         variants={m.popover("bottom-end")}
                         {...m.states}
-                        className="absolute z-50 mt-2 right-0 w-[320px] max-w-[calc(100vw-2rem)] rounded-2xl overflow-hidden"
+                        className="absolute z-50 mt-2 right-0 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl overflow-hidden"
                         style={{
                             backgroundColor: colors.surface,
                             border: `1px solid ${colors.outline}55`,
-                            boxShadow: "0 24px 48px -16px rgba(0,0,0,0.4), 0 8px 16px -4px rgba(0,0,0,0.2)",
                         }}
                     >
                         <div
                             className="px-4 py-2.5 flex items-center justify-between border-b"
                             style={{ borderColor: colors.outline + "30" }}
                         >
-                            <span className="text-sm font-bold" style={{ color: colors.onSurface }}>
+                            <span className="text-base font-semibold" style={{ color: colors.onSurface }}>
                                 {t("filter" as TranslationKey)}
                             </span>
                             {activeCount > 0 && (
@@ -169,6 +170,7 @@ export function FilterMenu({
                                             colors={colors}
                                             active={sortBy === opt.value}
                                             layoutId="explore-sort-pill"
+                                            icon={<SortIcon value={opt.value} />}
                                             onClick={() => onSortChange(opt.value)}
                                         >
                                             {t(opt.labelKey as TranslationKey)}
@@ -189,7 +191,7 @@ export function FilterMenu({
                                                     colors={colors}
                                                     active={active}
                                                     onClick={() => onCategoryFiltersChange(toggle(categoryFilters, cat.id))}
-                                                    icon={<i className={`${cat.icon} text-xs opacity-70`} />}
+                                                    icon={<MaterialSymbol name={cat.icon} className="w-5 h-5 opacity-75" />}
                                                 >
                                                     {t(`category.${cat.id}` as TranslationKey)}
                                                 </FilterPopoverItem>
@@ -212,11 +214,7 @@ export function FilterMenu({
                                                     active={active}
                                                     accent={loader.color}
                                                     onClick={() => onLoaderFiltersChange(toggle(loaderFilters, loader.id))}
-                                                    icon={
-                                                        loader.svg
-                                                            ? <img src={loader.svg} alt="" className="w-3.5 h-3.5 object-contain" />
-                                                            : <i className={`${loader.icon} text-xs`} style={{ color: loader.color, opacity: active ? 1 : 0.7 }} />
-                                                    }
+                                                    icon={<img src={loader.svg} alt="" className="w-5 h-5 object-contain" />}
                                                 >
                                                     {t(`loader.${loader.id}` as TranslationKey)}
                                                 </FilterPopoverItem>
@@ -235,17 +233,14 @@ export function FilterMenu({
                                             placeholder={t("search_versions_short" as TranslationKey)}
                                             value={versionSearch}
                                             onChange={(e) => setVersionSearch(e.target.value)}
-                                            className="w-full px-3 py-1.5 pl-7 rounded-lg text-xs outline-none"
+                                            className="w-full px-3 py-2 pl-8 rounded-lg text-sm outline-none"
                                             style={{
                                                 backgroundColor: colors.surfaceContainer,
                                                 border: `1px solid ${colors.outline}30`,
                                                 color: colors.onSurface,
                                             }}
                                         />
-                                        <i
-                                            className="fa-solid fa-search text-[9px] absolute left-2.5 top-1/2 -translate-y-1/2 opacity-40"
-                                            style={{ color: colors.onSurface }}
-                                        />
+                                        <MaterialSymbol name="search" className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-40" style={{ backgroundColor: colors.onSurface }} />
                                     </div>
                                     <div className="flex flex-col gap-0.5 max-h-44 overflow-y-auto">
                                         {filteredVersions.map(v => {
@@ -282,7 +277,7 @@ export function FilterMenu({
                                                     colors={colors}
                                                     active={active}
                                                     onClick={() => onEnvironmentFiltersChange(toggle(environmentFilters, env.id))}
-                                                    icon={<i className={`${env.icon} text-xs opacity-70`} />}
+                                                    icon={<MaterialSymbol name={env.icon} className="w-5 h-5 opacity-75" />}
                                                 >
                                                     {t(`environment.${env.id}` as TranslationKey)}
                                                 </FilterPopoverItem>

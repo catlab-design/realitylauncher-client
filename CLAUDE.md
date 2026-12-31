@@ -5,7 +5,7 @@
 | Property | Value |
 |---|---|
 | **Name** | Reality Launcher (package: `ml-tauri-poc`) |
-| **Version** | 5.4.15 |
+| **Version** | 5.5.0 |
 | **License** | GPL-3.0-only |
 | **Description** | ML-Launcher POC with Tauri + Rust — Minecraft launcher |
 | **Copyright** | 2026 CatLab Design <hi@catlabdesign.space> |
@@ -41,7 +41,8 @@
 ### Frontend (`src/`)
 ```
 src/
-├── main.tsx                          # React entry point
+├── main.tsx                          # Waits for the splash (index.html) to draw, then loads boot.tsx
+├── boot.tsx                          # React entry point
 ├── api.ts                            # Tauri IPC bridge (invoke proxy)
 ├── api.test.ts                       # Bridge parity tests (bun:test)
 ├── env.d.ts                          # Global type declarations
@@ -61,7 +62,8 @@ src/
 │   ├── dialogs/
 │   │   └── JoinInstanceDialog.tsx
 │   ├── layout/
-│   │   └── Sidebar.tsx               # Navigation sidebar
+│   │   ├── Sidebar.tsx               # Navigation sidebar
+│   │   └── usePageSweep.tsx          # Colour panel that sweeps over the page on a tab switch and waits for the new page
 │   ├── tabs/
 │   │   ├── index.ts                   # Barrel re-export
 │   │   ├── Home.tsx                   # Dashboard (default tab)
@@ -72,7 +74,7 @@ src/
 │   │   ├── LiveLog.tsx / Wardrobe.tsx / About.tsx
 │   │   ├── AdminPanel.tsx / UserManagement.tsx
 │   │   ├── Settings.tsx
-│   │   ├── ExploreTabs/               # (16 files) ProjectCard, FilterMenu, etc.
+│   │   ├── ExploreTabs/               # (17 files) ProjectCard, FilterMenu, searchCache (page cache + prefetch), etc.
 │   │   ├── ModPackTabs/               # (16 files) CreateInstanceModal, etc.
 │   │   ├── settingsTabs/              # (10 files) Account, Java, Game, etc.
 │   │   └── wardrobe/SkinPreview3D.tsx
@@ -86,7 +88,6 @@ src/
 │       ├── ConfirmDialog.tsx
 │       ├── ErrorBoundary.tsx
 │       ├── Icons.tsx
-│       ├── LoadingScreen.tsx
 │       ├── Marquee.tsx
 │       ├── MCHead.tsx
 │       ├── Meteors.tsx
@@ -123,6 +124,7 @@ src/
 │   ├── microsoftLoginFlow.ts         # MS device code flow
 │   ├── performanceMode.ts            # effectiveVisuals(config): Performance mode → lite CSS, reduced motion, rainbow suspended (+ test)
 │   ├── pageVisibility.ts             # data-hidden on <html> while the window is hidden; isPageHidden() (+ test)
+│   ├── pageReady.ts                  # Waits until a page has no spinner, skeleton or unloaded image on screen (tab sweep)
 │   ├── perfStats.ts                  # Pure frame/long-task summaries (+ perfStats.test.ts)
 │   ├── perfProbe.ts                  # Dev-only render/frame/long-task collector
 │   ├── perfBench.ts                  # Dev-only scripted bench (VITE_PERF_BENCH=1)
@@ -409,7 +411,7 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 ### Window Configuration
 - Size: 360×380 (fixed, not resizable)
 - Decorations: none (custom title bar)
-- Background: `#09090b`
+- Background: `#111111`, the first colour of the splash in `index.html`
 - Centered on screen
 - Linux: `WEBKIT_DISABLE_DMABUF_RENDERER=1` is set at start-up unless the renderer check passed on this system (`renderer.rs`, gotcha 14)
 - Linux Wayland: `wayland::configure_launcher` sets `GDK_BACKEND=x11` (XWayland) unless the `nativeWayland` config is on or the player set it; native mode on NVIDIA sets `__NV_DISABLE_EXPLICIT_SYNC=1`
@@ -430,7 +432,7 @@ const KNOWN_UNPORTED = new Set(['fetchInstanceAgendas', 'fetchAllAgendas']);
 9. **`src-tauri/src/download.rs`** — shared concurrent download engine using `tokio::sync::Semaphore` (default 8 concurrency). Accepts a progress callback, supports retry with backoff, SHA1/SHA256/SHA512 hash verification, atomic writes (temp + rename), JAR/ZIP validation, and per-error `missing_on_server` vs `failed` classification. Replaces old sequential loops in CurseForge modpack install (`install_cf_modpack`) and cloud sync (`sync_managed_mods`, `sync_server_mods` queue).
 
 11. **Store subscriptions** — always select fields (`useStore((s) => s.x)` or `useStore(useShallow((s) => ({ ... })))`); a bare `useXStore()` re-renders on every `set`, e.g. every install-progress tick or `setImmersive` on scroll. Handlers passed to the memoized shell/overlays/tabs go through `useStableCallback`
-12. **Library (ModPack) and Install (Explore) are kept mounted** after the first visit (`src/lib/tabKeepAlive.ts`). Effects that touch shared shell state (`setFullBleed`, `setImmersive`, listeners on the shared `<main>` scroller) must be gated on ModPack's `isActive` prop or `useTabActive()`, or they leak into other tabs
+12. **Library (ModPack) and Install (Explore) are kept mounted** from 2.5 s after start or the first visit (`src/lib/tabKeepAlive.ts`). Effects that touch shared shell state (`setFullBleed`, `setImmersive`, listeners on the shared `<main>` scroller) must be gated on ModPack's `isActive` prop or `useTabActive()`, or they leak into other tabs
 13. **Rust release profile** is thin LTO (`codegen-units = 16`, `strip`, `opt-level = 3`); full LTO took ~16 min cold on 4 cores and was rejected for build time
 14. **WebKitGTK renderer check** (`renderer.rs`) — DMABuf is blank or hangs on some GPU/driver combinations, so `WEBKIT_DISABLE_DMABUF_RENDERER=1` stays the default and is left out only after a check passed. 8 s after start-up a copy of the launcher (`--renderer-probe`, run before anything else in `main`) shows a 32 px popup with DMABuf on and reads its pixels back; the result applies from the next start and is kept in `~/.reality-launcher/renderer.json`, keyed by launcher, WebKitGTK, kernel, Mesa and GPU (2 attempts per key). A start with DMABuf on is saved as `starting` until `main.tsx` calls `renderer_ready` after two frames; a start that finds `starting` keeps DMABuf off. Never probed: NVIDIA proprietary, native Wayland, remote displays, no GPU. A value set by the player wins. Never turn DMABuf on without the check
 15. **`src/components/ui/CalendarWidget.tsx` is dead and does not parse** (not imported anywhere). Plain `tsc -p tsconfig.json` only reports its syntax errors and hides every type error; exclude it to typecheck the app

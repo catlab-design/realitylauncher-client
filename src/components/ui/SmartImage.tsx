@@ -83,7 +83,7 @@ export function SmartBackground({
     className?: string;
     style?: any;
     children?: React.ReactNode;
-    onClick?: () => void;
+    onClick?: (event: React.MouseEvent<HTMLDivElement>) => void;
     trigger?: number;
 }) {
     const [displaySrc, setDisplaySrc] = useState(() => {

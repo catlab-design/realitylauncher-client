@@ -3,24 +3,14 @@ import toast from "react-hot-toast";
 import type { SettingsTabProps } from "./AccountTab";
 import { useTranslation } from "../../../hooks/useTranslation";
 import { cachedMaxRam, cachedSystemRam } from "../../../api";
-import { SettingsPage, SettingsSection, SettingsRow, Toggle, fieldClass, fieldStyle, buttonClass, primaryButtonStyle } from "./SettingsUI";
-import { JvmPresetPicker } from "./JvmPresetPicker";
-import { globalPreset } from "../../../lib/jvmPreset";
+import { SettingsPage, SettingsSection, SettingsRow, Toggle, Segmented, fieldClass, fieldStyle } from "./SettingsUI";
+import { CatskinRow } from "./ConnectionRows";
 import { RamSlider, RamPresetChips, RAM_PRESETS, formatRam } from "./RamSlider";
 import { recommendedRamFor } from "../../../lib/ramAdvice";
 
-export interface GameTabProps extends SettingsTabProps {
-    handleBrowseJava: () => void;
-    handleBrowseMinecraftDir: () => void;
-}
-
-export function GameTab({ config, updateConfig, colors, handleBrowseJava, handleBrowseMinecraftDir }: GameTabProps) {
+export function GameTab({ config, updateConfig, colors }: SettingsTabProps) {
     const [maxRamMB, setMaxRamMB] = useState(cachedMaxRam);
     const [systemRamMB, setSystemRamMB] = useState(cachedSystemRam);
-    const [isDetectingJava, setIsDetectingJava] = useState(false);
-
-
-    const [resolvedDir, setResolvedDir] = useState("");
     const [perfTools, setPerfTools] = useState<{ linux: boolean; mangohud: boolean; gamemode: boolean; wayland: boolean } | null>(null);
     const { t } = useTranslation(config.language);
 
@@ -34,27 +24,8 @@ export function GameTab({ config, updateConfig, colors, handleBrowseJava, handle
             const systemRam = await (window as any).api?.getSystemRam?.();
             if (maxRam) setMaxRamMB(maxRam);
             if (systemRam) setSystemRamMB(systemRam);
-            const dir = await (window as any).api?.configGetMinecraftDir?.();
-            if (dir) setResolvedDir(dir);
         })();
-    }, [config.minecraftDir]);
-
-    const handleAutoDetectJava = async () => {
-        setIsDetectingJava(true);
-        try {
-            const javaPath = await (window as any).api?.autoDetectJava?.();
-            if (javaPath) {
-                updateConfig({ javaPath });
-                toast.success(t('java_found').replace('{path}', javaPath));
-            } else {
-                toast.error(t('java_not_found'));
-            }
-        } catch {
-            toast.error(t('java_search_failed'));
-        } finally {
-            setIsDetectingJava(false);
-        }
-    };
+    }, []);
 
     const recommendedRam = recommendedRamFor(systemRamMB, maxRamMB);
     const ramTicks = [...RAM_PRESETS, { label: t('recommended'), value: recommendedRam }];
@@ -94,47 +65,63 @@ export function GameTab({ config, updateConfig, colors, handleBrowseJava, handle
             </SettingsSection>
 
             <SettingsSection colors={colors}>
-                <SettingsRow
-                    colors={colors}
-                    icon={<i className="fa-solid fa-folder-open text-base"></i>}
-                    title={t('minecraft_folder')}
-                    below={
-                        <div className="flex gap-2.5">
-                            <input
-                                type="text"
-                                value={config.minecraftDir || resolvedDir}
-                                readOnly
-                                title={config.minecraftDir || resolvedDir}
-                                className={`${fieldClass} flex-1 min-w-0 font-mono text-[13px]`}
-                                style={fieldStyle(colors)}
-                            />
-                            <button
-                                onClick={handleBrowseMinecraftDir}
-                                className={`${buttonClass} h-11`}
-                                style={primaryButtonStyle(colors)}
-                            >
-                                {t('select')}
-                            </button>
-                        </div>
-                    }
-                />
 
                 <SettingsRow
+                    title={t("window_size")}
+                    description={t("window_size_desc")}
                     colors={colors}
-                    icon={<i className="fa-brands fa-java text-lg"></i>}
-                    title={t('jvm_preset')}
-                    description={t('jvm_preset_desc')}
+                    below={!config.windowAuto ? (
+                        <div className="flex gap-3">
+                            <div className="flex-1">
+                                <label className="text-sm font-medium mb-1.5 block" style={{ color: colors.onSurfaceVariant }}>{t("width")}</label>
+                                <input
+                                    type="number"
+                                    value={config.windowWidth}
+                                    onChange={(e) => updateConfig({ windowWidth: Number(e.target.value) })}
+                                    className={`${fieldClass} w-full`}
+                                    style={fieldStyle(colors)}
+                                />
+                            </div>
+                            <div className="flex-1">
+                                <label className="text-sm font-medium mb-1.5 block" style={{ color: colors.onSurfaceVariant }}>{t("height")}</label>
+                                <input
+                                    type="number"
+                                    value={config.windowHeight}
+                                    onChange={(e) => updateConfig({ windowHeight: Number(e.target.value) })}
+                                    className={`${fieldClass} w-full`}
+                                    style={fieldStyle(colors)}
+                                />
+                            </div>
+                        </div>
+                    ) : undefined}
+                >
+                    <span className="text-sm font-medium" style={{ color: colors.onSurfaceVariant }}>{t("auto")}</span>
+                    <Toggle
+                        checked={!!config.windowAuto}
+                        label={t("auto")}
+                        colors={colors}
+                        onChange={() => updateConfig({ windowAuto: !config.windowAuto })}
+                    />
+                </SettingsRow>
+
+                <SettingsRow
+                    title={t("close_on_launch")}
+                    description={t("close_on_launch_desc")}
+                    colors={colors}
                     below={
-                        <JvmPresetPicker
-                            value={globalPreset(config)}
-                            customArguments={config.javaArguments}
-                            language={config.language}
+                        <Segmented
+                            value={config.closeOnLaunch as string}
                             colors={colors}
-                            onSelect={(choice) => { if (choice !== "inherit") updateConfig({ jvmPreset: choice }); }}
-                            onCustomArguments={(javaArguments) => updateConfig({ javaArguments, jvmPreset: "custom" })}
+                            options={[
+                                { value: "keep-open", label: t("keep_open") },
+                                { value: "hide-reopen", label: t("hide_reopen") },
+                                { value: "close", label: t("close_launcher") },
+                            ]}
+                            onChange={(value) => updateConfig({ closeOnLaunch: value as any })}
                         />
                     }
                 />
+
                 <SettingsRow
                     colors={colors}
                     icon={<i className="fa-solid fa-bolt text-base"></i>}
@@ -148,6 +135,8 @@ export function GameTab({ config, updateConfig, colors, handleBrowseJava, handle
                         onChange={() => updateConfig({ disableHotswap: !config.disableHotswap })}
                     />
                 </SettingsRow>
+
+                <CatskinRow config={config} updateConfig={updateConfig} colors={colors} />
             </SettingsSection>
 
             {perfTools?.linux && (

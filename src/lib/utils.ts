@@ -22,3 +22,9 @@ export function getContrastColor(hexColor: string) {
   const yiq = (r * 299 + g * 587 + b * 114) / 1000;
   return yiq >= 128 ? "#000000" : "#ffffff";
 }
+
+/** `color` with a two-digit hex alpha. Also works for the rainbow accent, which is a CSS variable. */
+export function tint(color: string, alpha: string): string {
+  if (!color.startsWith("var(")) return color + alpha;
+  return `color-mix(in srgb, ${color} ${Math.round((parseInt(alpha, 16) / 255) * 100)}%, transparent)`;
+}

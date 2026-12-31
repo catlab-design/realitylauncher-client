@@ -1,3 +1,4 @@
+import { tint } from "../../lib/utils";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { Icons } from "../ui/Icons";
 import { useTranslation } from "../../hooks/useTranslation";
@@ -231,7 +232,7 @@ export function LiveLog({ colors, isOpen, onClose, instanceId }: LiveLogProps) {
                         <div className="flex items-center gap-3 shrink-0">
                             <div
                                 className="w-10 h-10 rounded-xl flex items-center justify-center"
-                                style={{ backgroundColor: colors.primary + "20" }}
+                                style={{ backgroundColor: tint(colors.primary, "20") }}
                             >
                                 <Icons.Terminal className="w-5 h-5" style={{ color: colors.primary }} />
                             </div>
@@ -268,7 +269,7 @@ export function LiveLog({ colors, isOpen, onClose, instanceId }: LiveLogProps) {
                                 onClick={() => setAutoScroll(!autoScroll)}
                                 className="w-9 h-9 rounded-lg flex items-center justify-center transition-all shrink-0"
                                 style={{
-                                    backgroundColor: autoScroll ? colors.primary + "20" : colors.surfaceContainerHighest,
+                                    backgroundColor: autoScroll ? tint(colors.primary, "20") : colors.surfaceContainerHighest,
                                     color: autoScroll ? colors.primary : colors.onSurfaceVariant
                                 }}
                                 title={autoScroll ? t("auto_scroll_enabled") : t("auto_scroll_disabled")}

@@ -7,21 +7,21 @@ import {
     AccountTab,
     AppearanceTab,
     GameTab,
-    ConnectionsTab,
-    LanguageTab,
+    SoundTab,
     LauncherTab,
-    UpdateTab,
     ResourcesTab,
     JavaTab,
 } from "./settingsTabs";
 import { useTranslation } from "../../hooks/useTranslation";
 
+type SettingsTabId = "account" | "appearance" | "sound" | "game" | "java" | "resources" | "launcher";
+
 interface SettingsProps {
     config: LauncherConfig;
     updateConfig: (newConfig: Partial<LauncherConfig>) => void;
     colors: any;
-    setSettingsTab: (tab: "account" | "appearance" | "game" | "connections" | "language" | "launcher" | "resources" | "java" | "update") => void;
-    settingsTab: "account" | "appearance" | "game" | "connections" | "language" | "launcher" | "resources" | "java" | "update";
+    setSettingsTab: (tab: SettingsTabId) => void;
+    settingsTab: SettingsTabId;
     handleBrowseJava: () => void;
     handleBrowseMinecraftDir: () => void;
     session: AuthSession | null;
@@ -41,7 +41,6 @@ export function Settings({
     colors,
     setSettingsTab,
     settingsTab,
-    handleBrowseJava,
     handleBrowseMinecraftDir,
     session,
     accounts,
@@ -58,14 +57,12 @@ export function Settings({
     const contentRef = useRef<HTMLDivElement>(null);
     const tabItems = [
         { id: "account", icon: "fa-user", label: t('tab_account') },
-        { id: "language", icon: "fa-language", label: t('language') },
-        { id: "appearance", icon: "fa-palette", label: t('tab_appearance') },
+        { id: "appearance", icon: "fa-palette", label: t('tab_display') },
+        { id: "sound", icon: "fa-volume-high", label: t('tab_sound') },
         { id: "game", icon: "fa-gamepad", label: t('tab_game') },
-        { id: "connections", icon: "fa-wifi", label: t('tab_connections') },
-        { id: "launcher", icon: "fa-rocket", label: t('tab_launcher') },
-        { id: "update", icon: "fa-download", label: t('tab_update') },
-        { id: "resources", icon: "fa-hard-drive", label: t('tab_resources') },
         { id: "java", icon: "fa-brands fa-java", label: t('tab_java') },
+        { id: "resources", icon: "fa-hard-drive", label: t('tab_files') },
+        { id: "launcher", icon: "fa-rocket", label: t('tab_launcher') },
     ];
 
     const commonProps = { config, updateConfig, colors };
@@ -91,26 +88,14 @@ export function Settings({
         case "appearance":
             content = <AppearanceTab {...commonProps} />;
             break;
+        case "sound":
+            content = <SoundTab {...commonProps} />;
+            break;
         case "game":
-            content = (
-                <GameTab
-                    {...commonProps}
-                    handleBrowseJava={handleBrowseJava}
-                    handleBrowseMinecraftDir={handleBrowseMinecraftDir}
-                />
-            );
-            break;
-        case "language":
-            content = <LanguageTab {...commonProps} />;
-            break;
-        case "connections":
-            content = <ConnectionsTab {...commonProps} />;
+            content = <GameTab {...commonProps} />;
             break;
         case "launcher":
             content = <LauncherTab {...commonProps} />;
-            break;
-        case "update":
-            content = <UpdateTab {...commonProps} />;
             break;
         case "resources":
             content = <ResourcesTab {...commonProps} handleBrowseMinecraftDir={handleBrowseMinecraftDir} />;

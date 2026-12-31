@@ -85,6 +85,11 @@ export function InstanceDetail({
         if (scroller) scroller.scrollTop = 0;
     }, [instance.id]);
 
+    // A banner header scrolls its art away first and pins only the title row (pt-36 against py-5).
+    // -12 matches the header's -mt-3, so nothing shows between it and the title bar.
+    const stickyRef = useRef<HTMLDivElement>(null);
+    const stickyTop = instance.banner ? -136 : -12;
+
     const [mods, setMods] = useState<ModInfo[]>([]);
     const [modsLoading, setModsLoading] = useState(true);
 
@@ -973,6 +978,17 @@ export function InstanceDetail({
         }
     };
 
+    useLayoutEffect(() => {
+        const header = stickyRef.current;
+        const root = rootRef.current;
+        if (!header || !root) return;
+        const sync = () => root.style.setProperty("--content-stick", `${header.offsetHeight + stickyTop}px`);
+        sync();
+        const observer = new ResizeObserver(sync);
+        observer.observe(header);
+        return () => observer.disconnect();
+    }, [stickyTop, showContentBrowser, installedDetailProject]);
+
     const validExtsLabel = getValidExtensions(contentTab).join(", ");
     const contentTypeLabel = {
         mods: t('mods'),
@@ -984,6 +1000,7 @@ export function InstanceDetail({
     return (
         <div
             ref={rootRef}
+            data-instance-page
             className="space-y-5 relative w-full animate-fade-in"
         >
             <AnimatePresence>
@@ -1007,7 +1024,13 @@ export function InstanceDetail({
 
             {!showContentBrowser && !installedDetailProject && (
                 <div
-                    className="relative overflow-hidden -mx-6 -mt-3"
+                    ref={stickyRef}
+                    className="sticky z-20 -mx-6 -mt-3 space-y-5 px-6"
+                    style={{ top: stickyTop, backgroundColor: colors.surface }}
+                >
+                <div
+                    data-instance-hero
+                    className="relative overflow-hidden -mx-6"
                     style={(instance.banner ? {
                         // Over the banner art everything goes white.
                         "--ghost-fg": "rgba(255,255,255,0.85)",
@@ -1026,6 +1049,7 @@ export function InstanceDetail({
                     {instance.banner && (
                         <motion.div variants={m.fadeIn} {...m.states} className="absolute inset-0 pointer-events-none" aria-hidden="true">
                             <img
+                                data-hero-art
                                 src={instance.banner}
                                 onError={(e) => {
                                     e.currentTarget.style.display = 'none';
@@ -1035,7 +1059,7 @@ export function InstanceDetail({
                             />
                             <div
                                 className="absolute inset-0"
-                                style={{ backgroundImage: "linear-gradient(to right, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.45) 50%, rgba(0,0,0,0.2) 100%)" }}
+                                style={{ backgroundImage: "linear-gradient(to top, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.3) 45%, rgba(0,0,0,0) 80%)" }}
                             />
                         </motion.div>
                     )}
@@ -1057,8 +1081,9 @@ export function InstanceDetail({
                         </motion.button>
 
                         <motion.div
+                            data-hero-icon
                             variants={m.scaleIn}
-                            className="w-16 h-16 rounded-2xl flex items-center justify-center overflow-hidden shrink-0"
+                            className="w-24 h-24 rounded-2xl flex items-center justify-center overflow-hidden shrink-0"
                             style={{ backgroundColor: (instance.icon?.startsWith("data:") || instance.icon?.startsWith("file://") || instance.icon?.startsWith("http")) ? 'transparent' : colors.surfaceContainerHighest }}
                         >
                             {instance.icon?.startsWith("data:") || instance.icon?.startsWith("file://") || instance.icon?.startsWith("http") ? (
@@ -1069,10 +1094,10 @@ export function InstanceDetail({
                         </motion.div>
 
                         <motion.div variants={m.fadeUp} className="flex-1 min-w-48">
-                            <h2 className="font-display text-2xl font-bold leading-tight truncate" style={{ color: "var(--head-fg)" }}>{instance.name}</h2>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-sm" style={{ color: "var(--head-sub)" }}>
+                            <h2 className="font-display text-4xl font-bold leading-tight truncate" style={{ color: "var(--head-fg)" }}>{instance.name}</h2>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1.5 text-base" style={{ color: "var(--head-sub)" }}>
                                 <span className="flex items-center gap-1.5">
-                                    <Icons.Box className="w-3.5 h-3.5 opacity-70" />
+                                    <Icons.Box className="w-4 h-4 opacity-70" />
                                     {getLoaderLabel(instance.loader)} {instance.minecraftVersion}
                                 </span>
 
@@ -1080,7 +1105,7 @@ export function InstanceDetail({
                                     <>
                                         <span className="opacity-50">&bull;</span>
                                         <span className="flex items-center gap-1.5">
-                                            <Icons.Clock className="w-3.5 h-3.5 opacity-70" />
+                                            <Icons.Clock className="w-4 h-4 opacity-70" />
                                             {formatPlayTime(instance.totalPlayTime, { minutes: t('minutes_unit'), hours: t('hours_unit') })}
                                         </span>
                                     </>
@@ -1161,8 +1186,19 @@ export function InstanceDetail({
                         </motion.div>
                     </motion.div>
                 </div>
+                    <ContentTabs
+                        colors={colors}
+                        activeTab={contentTab}
+                        modsCount={mods.length}
+                        modsLoading={modsLoading}
+                        resourcepacksCount={resourcepacks.length}
+                        datapacksCount={datapacks.length}
+                        shadersCount={shaders.length}
+                        onTabChange={setContentTab}
+                        loader={instance.loader}
+                    />
+                </div>
             )}
-
 
             {installedDetailProject ? (
                 <ProjectDetailPage
@@ -1197,18 +1233,6 @@ export function InstanceDetail({
                 />
             ) : (
                 <>
-                    <ContentTabs
-                        colors={colors}
-                        activeTab={contentTab}
-                        modsCount={mods.length}
-                        modsLoading={modsLoading}
-                        resourcepacksCount={resourcepacks.length}
-                        datapacksCount={datapacks.length}
-                        shadersCount={shaders.length}
-                        onTabChange={setContentTab}
-                        loader={instance.loader}
-                    />
-
                     <AnimatePresence mode="wait" initial={false}>
                     <motion.div key={contentTab} variants={m.panelSwap} {...m.states}>
                         {contentTab === "mods" && (

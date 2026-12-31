@@ -1,3 +1,4 @@
+import type { SymbolName } from "../../ui/MaterialSymbol";
 
 
 
@@ -9,21 +10,18 @@ import quiltIcon from "../../../assets/quilt.svg";
 
 export interface CategoryOption {
     id: string;
-    icon: string;
+    icon: SymbolName;
 }
 
 export interface LoaderOption {
     id: string;
-    
-    svg?: string;
-    
-    icon: string;
+    svg: string;
     color: string;
 }
 
 export interface EnvironmentOption {
     id: string;
-    icon: string;
+    icon: SymbolName;
 }
 
 export interface SortOption {
@@ -32,39 +30,39 @@ export interface SortOption {
 }
 
 export const CATEGORIES: CategoryOption[] = [
-    { id: "adventure", icon: "fa-solid fa-compass" },
-    { id: "cursed", icon: "fa-solid fa-skull" },
-    { id: "decoration", icon: "fa-solid fa-couch" },
-    { id: "economy", icon: "fa-solid fa-dollar-sign" },
-    { id: "equipment", icon: "fa-solid fa-shield" },
-    { id: "food", icon: "fa-solid fa-utensils" },
-    { id: "game-mechanics", icon: "fa-solid fa-gears" },
-    { id: "library", icon: "fa-solid fa-book" },
-    { id: "magic", icon: "fa-solid fa-wand-sparkles" },
-    { id: "management", icon: "fa-solid fa-server" },
-    { id: "minigame", icon: "fa-solid fa-gamepad" },
-    { id: "mobs", icon: "fa-solid fa-paw" },
-    { id: "optimization", icon: "fa-solid fa-bolt" },
-    { id: "social", icon: "fa-solid fa-comments" },
-    { id: "storage", icon: "fa-solid fa-box-archive" },
-    { id: "technology", icon: "fa-solid fa-microchip" },
-    { id: "transportation", icon: "fa-solid fa-truck" },
-    { id: "utility", icon: "fa-solid fa-toolbox" },
-    { id: "worldgen", icon: "fa-solid fa-earth-americas" },
+    { id: "adventure", icon: "explore" },
+    { id: "cursed", icon: "skull" },
+    { id: "decoration", icon: "chair" },
+    { id: "economy", icon: "attach_money" },
+    { id: "equipment", icon: "shield" },
+    { id: "food", icon: "restaurant" },
+    { id: "game-mechanics", icon: "settings" },
+    { id: "library", icon: "menu_book" },
+    { id: "magic", icon: "wand_stars" },
+    { id: "management", icon: "dns" },
+    { id: "minigame", icon: "sports_esports" },
+    { id: "mobs", icon: "pets" },
+    { id: "optimization", icon: "bolt" },
+    { id: "social", icon: "forum" },
+    { id: "storage", icon: "inventory_2" },
+    { id: "technology", icon: "memory" },
+    { id: "transportation", icon: "local_shipping" },
+    { id: "utility", icon: "construction" },
+    { id: "worldgen", icon: "public" },
 ];
 
 
 
 export const LOADERS: LoaderOption[] = [
-    { id: "fabric", svg: (fabricIcon as any).src, icon: "fa-solid fa-diamond", color: "#dbb168" },
-    { id: "forge", svg: (forgeIcon as any).src, icon: "fa-solid fa-hammer", color: "#5a7fa0" },
-    { id: "neoforge", svg: (neoforgeIcon as any).src, icon: "fa-solid fa-fire", color: "#e07030" },
-    { id: "quilt", svg: (quiltIcon as any).src, icon: "fa-solid fa-table-cells", color: "#9966cc" },
+    { id: "fabric", svg: fabricIcon, color: "#dbb168" },
+    { id: "forge", svg: forgeIcon, color: "#5a7fa0" },
+    { id: "neoforge", svg: neoforgeIcon, color: "#e07030" },
+    { id: "quilt", svg: quiltIcon, color: "#9966cc" },
 ];
 
 export const ENVIRONMENTS: EnvironmentOption[] = [
-    { id: "client", icon: "fa-solid fa-desktop" },
-    { id: "server", icon: "fa-solid fa-server" },
+    { id: "client", icon: "desktop_windows" },
+    { id: "server", icon: "dns" },
 ];
 
 export const MC_VERSIONS: string[] = [

@@ -1,3 +1,24 @@
+## [5.5.0] — 2026-12-31
+
+### Added
+- A new look for the whole launcher: squarer shapes, a new Home page with the servers that are online now, and a new Library, Wardrobe, About and sign-in.
+- A new opening animation: the Reality logo is drawn, then the window grows into the launcher.
+- Text size in Settings > Appearance & language: Normal, Large or Extra large.
+- Switching pages plays a short colour sweep and shows the next page once it has loaded. Opening an instance grows its card into the page, and going back shrinks it again. Both are off with reduced motion.
+
+### Changed
+- Settings is a page instead of a window on top of the launcher, with fewer sections: language is under Appearance & language, sound and notifications have their own section, and updates are under Launcher.
+- Signing in opens inside the page instead of in a pop-up.
+
+### Fixed
+- Checking a long list of mods for updates no longer freezes the launcher. Modrinth is now asked about all files at once instead of one by one.
+- Reading mod lists, instances and Java installations no longer blocks the window.
+
+### Perf
+- Paging through mods in Install is faster: pages are remembered and the next one is loaded ahead.
+- Minecraft skins are saved on this PC, so they are not downloaded again every time.
+- The window opens sooner: nothing is loaded from the internet before the first picture, and icons and fonts come with the launcher.
+
 ## [5.4.16] — 2026-12-31
 
 ### Fixed

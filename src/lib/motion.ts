@@ -97,10 +97,10 @@ export function slideIn(from: SlideFrom = "bottom", distance = 16): Variants {
  * the same labels (fadeUp, scaleIn, listItem...). Keep it for SHORT groups
  * (<= ~12 items: hero blocks, card rows, settings sections) - never a long list.
  */
-export function staggerContainer(stagger = 0.04, delayChildren = 0): Variants {
+export function staggerContainer(_stagger = 0, _delayChildren = 0): Variants {
   return {
     hidden: {},
-    show: { transition: { staggerChildren: stagger, delayChildren } },
+    show: {},
     exit: { transition: { staggerChildren: 0 } },
   };
 }
@@ -135,8 +135,8 @@ const showcaseEnter = (duration: number = SHOWCASE_DURATION): Transition => ({ d
 
 /** Hero text block piece: rises 20px and fades in, slow and soft. */
 export const showcaseUp: Variants = {
-  hidden: { opacity: 0, y: 20 },
-  show: { opacity: 1, y: 0, transition: showcaseEnter() },
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: showcaseEnter(0.25) },
   exit: { opacity: 0, y: 6, transition: leave() },
 };
 
@@ -159,34 +159,30 @@ export function showcaseSlide(from: SlideFrom = "left", distance = 28): Variants
 
 /** Hero artwork settling in: a gentle zoom-out from 1.06 with a fade. */
 export const showcaseArt: Variants = {
-  hidden: { opacity: 0, scale: 1.06 },
-  show: { opacity: 1, scale: 1, transition: { opacity: showcaseEnter(0.7), scale: showcaseEnter(1.2) } },
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: showcaseEnter(0.25) },
   exit: { opacity: 0, transition: leave(0.2) },
 };
 
-const SHOWCASE_LIST_CAP = 8;
-const SHOWCASE_LIST_STEP = 0.07;
-
-/** Card in a SHORT showcase grid/row, staggered by index (`custom={i}`), delay capped at 8 cards. */
+/** Card in a showcase grid/row. */
 export const showcaseItem: Variants = {
-  hidden: { opacity: 0, y: 18, scale: 0.98 },
-  show: (i: number = 0) => ({
+  hidden: { opacity: 0, y: 0, scale: 1 },
+  show: () => ({
     opacity: 1,
     y: 0,
     scale: 1,
-    transition: { ...showcaseEnter(0.55), delay: 0.12 + Math.min(Math.max(i, 0), SHOWCASE_LIST_CAP) * SHOWCASE_LIST_STEP },
+    transition: showcaseEnter(0.25),
   }),
   exit: { opacity: 0, transition: leave(DURATION.instant) },
 };
 
 /**
- * Page (tab) transition used by the app shell. Fast out, soft in; ~250ms total
- * under `AnimatePresence mode="wait"`. Returns to `transform: none` at rest so
- * it never leaves a containing block for `position: fixed` children.
+ * Page (tab) transition used by the app shell: a plain fade. Moving or scaling a
+ * whole page re-rasterises its text every frame and reads as stutter.
  */
 export const page: Variants = {
-  hidden: { opacity: 0, y: 8, scale: 0.995 },
-  show: { opacity: 1, y: 0, scale: 1, transition: enter(0.17) },
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: enter(0.2) },
   exit: { opacity: 0, transition: leave(DURATION.instant) },
 };
 

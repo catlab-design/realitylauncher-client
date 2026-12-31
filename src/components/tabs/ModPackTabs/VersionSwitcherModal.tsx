@@ -1,4 +1,7 @@
+import { tint } from "../../../lib/utils";
 import React, { useEffect, useMemo, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import { getSafeExternalUrl } from "../../../lib/externalUrl";
 import { Icons } from "../../ui/Icons";
 import { motion } from "framer-motion";
 import { Portal } from "../../ui/Portal";
@@ -176,12 +179,38 @@ export function VersionSwitcherModal({
         return versions.find((version) => isCompatible(version))?.id || null;
     }, [versions, instanceMcVersion, loader]);
 
+    const isCurrentVersion = (v: VersionEntry): boolean => Boolean(
+        (currentVersionId && v.id === currentVersionId) ||
+        (currentVersion && v.versionNumber.trim() === currentVersion.trim()),
+    );
+
+    // The right pane always shows a version: the picked one, else the newest compatible one.
+    const shown =
+        filtered.find((v) => v.id === selectedId) ??
+        filtered.find((v) => v.id === latestCompatibleId) ??
+        filtered[0] ??
+        null;
+    const shownIsCurrent = Boolean(shown && isCurrentVersion(shown));
+
     const handleConfirm = () => {
-        const target = filtered.find((v) => v.id === selectedId);
-        if (!target) return;
+        if (!shown || shownIsCurrent) return;
         playClick();
-        onSwitch(target);
+        onSwitch(shown);
     };
+
+    const badge = (label: string, background: string, color: string) => (
+        <span className="text-xs font-bold px-1.5 py-0.5 rounded shrink-0" style={{ backgroundColor: background, color }}>
+            {label}
+        </span>
+    );
+    const badges = (v: VersionEntry) => (
+        <>
+            {isCurrentVersion(v) && badge(t("current_version_badge"), colors.secondary, "#1a1a1a")}
+            {latestCompatibleId === v.id && badge(t("latest_version_badge"), "#22c55e20", "#16a34a")}
+            {!isCompatible(v) && badge(t("incompatible_badge"), "#ef444420", "#ef4444")}
+        </>
+    );
+    const divider = `1px solid ${tint(colors.outline, "30")}`;
 
     return (
         <Portal>
@@ -197,13 +226,10 @@ export function VersionSwitcherModal({
                     role="dialog"
                     aria-modal="true"
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-3xl max-h-[85vh] rounded-2xl flex flex-col overflow-hidden"
-                    style={{ backgroundColor: colors.surface, border: `1px solid ${colors.outline}30` }}
+                    className="w-full max-w-4xl h-[85vh] rounded-2xl flex flex-col overflow-hidden"
+                    style={{ backgroundColor: colors.surface }}
                 >
-                    <div
-                        className="flex items-center gap-4 px-6 py-4"
-                        style={{ borderBottom: `1px solid ${colors.outline}20`, backgroundColor: colors.surfaceContainer }}
-                    >
+                    <div className="flex items-center gap-4 px-6 py-4" style={{ borderBottom: divider }}>
                         <div
                             className="w-12 h-12 rounded-xl overflow-hidden shrink-0 flex items-center justify-center"
                             style={{ backgroundColor: colors.surfaceContainerHighest }}
@@ -215,217 +241,184 @@ export function VersionSwitcherModal({
                             )}
                         </div>
                         <div className="flex-1 min-w-0">
-                            <div className="text-xs uppercase tracking-wider opacity-60" style={{ color: colors.onSurfaceVariant }}>
-                                {t("switch_version_title" as any) || "Switch version"}
-                            </div>
-                            <h2 className="text-lg font-bold truncate" style={{ color: colors.onSurface }}>
+                            <h2 className="text-xl font-bold truncate" style={{ color: colors.onSurface }}>
                                 {title}
                             </h2>
+                            <div className="text-sm" style={{ color: colors.onSurfaceVariant }}>
+                                {t("switch_version_title")}
+                            </div>
                         </div>
                         <button
                             type="button"
                             onClick={onClose}
-                            className="w-10 h-10 rounded-xl flex items-center justify-center transition-all hover:bg-white/10"
+                            className="w-10 h-10 rounded-xl flex items-center justify-center pressable hover:bg-black/5"
                             style={{ color: colors.onSurface }}
-                            title={t("cancel" as any) || "Close"}
+                            title={t("cancel")}
                         >
                             <Icons.Close className="w-5 h-5" />
                         </button>
                     </div>
 
-                    <div className="flex items-center gap-2 px-6 py-3" style={{ borderBottom: `1px solid ${colors.outline}15` }}>
-                        <div
-                            className="flex items-center gap-2 px-3 py-2 rounded-xl flex-1 min-w-0"
-                            style={{ backgroundColor: colors.surfaceContainer }}
-                        >
-                            <i className="fa-solid fa-search text-sm shrink-0" style={{ color: colors.onSurfaceVariant }} />
-                            <input
-                                type="text"
-                                placeholder={t("search_version_placeholder" as any) || "Search version or MC version"}
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                className="bg-transparent outline-none text-sm w-full"
-                                style={{ color: colors.onSurface }}
-                            />
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => { playClick(); setShowIncompatible((v) => !v); }}
-                            className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all hover:bg-white/5"
-                            style={{
-                                backgroundColor: showIncompatible ? colors.secondary : colors.surfaceContainer,
-                                color: showIncompatible ? "#1a1a1a" : colors.onSurface,
-                                border: `1px solid ${colors.outline}30`,
-                            }}
-                            title={t("show_incompatible_hint" as any) || "Toggle incompatible versions"}
-                        >
-                            <i className={`fa-solid ${showIncompatible ? "fa-eye" : "fa-eye-slash"}`} />
-                            <span className="hidden sm:inline">
-                                {t("show_incompatible" as any) || "Incompatible"}
-                            </span>
-                        </button>
-                    </div>
+                    <div className="flex-1 min-h-0 flex">
+                        <div className="w-72 shrink-0 flex flex-col min-h-0" style={{ borderRight: divider }}>
+                            <div className="p-3">
+                                <div
+                                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl"
+                                    style={{ backgroundColor: colors.surfaceContainer }}
+                                >
+                                    <i className="fa-solid fa-search text-sm shrink-0" style={{ color: colors.onSurfaceVariant }} />
+                                    <input
+                                        type="text"
+                                        placeholder={t("search_version_placeholder")}
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                        className="bg-transparent outline-none text-sm w-full min-w-0"
+                                        style={{ color: colors.onSurface }}
+                                    />
+                                </div>
+                            </div>
 
-                    <div className="flex-1 overflow-y-auto px-3 py-3" style={{ backgroundColor: colors.surface }}>
-                        {loading ? (
-                            <div className="flex flex-col items-center justify-center py-16 gap-3" style={{ color: colors.onSurfaceVariant }}>
-                                <div className="w-8 h-8 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                                <p className="text-sm">{t("loading") || "Loading..."}</p>
-                            </div>
-                        ) : error ? (
-                            <div className="text-center py-12 text-sm" style={{ color: "#ef4444" }}>
-                                {error}
-                            </div>
-                        ) : filtered.length === 0 ? (
-                            <div className="text-center py-12 text-sm" style={{ color: colors.onSurfaceVariant }}>
-                                {t("no_versions_found" as any) || "No matching versions"}
-                            </div>
-                        ) : (
-                            <motion.div variants={m.fadeIn} initial="hidden" animate="show" className="space-y-1.5">
+                            <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-1">
                                 {filtered.map((v) => {
-                                    const isCurrent = Boolean(
-                                        (currentVersionId && v.id === currentVersionId) ||
-                                        (currentVersion && v.versionNumber.trim() === currentVersion.trim()),
-                                    );
-                                    const isLatest = latestCompatibleId === v.id;
-                                    const compatible = isCompatible(v);
-                                    const isSelected = selectedId === v.id;
+                                    const active = shown?.id === v.id;
                                     return (
                                         <button
                                             type="button"
                                             key={v.id}
-                                            onClick={() => {
-                                                if (isCurrent) return;
-                                                playClick();
-                                                setSelectedId(v.id);
-                                            }}
-                                            disabled={isCurrent}
-                                            className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-70"
-                                            style={{
-                                                backgroundColor: isSelected ? `${colors.secondary}20` : "transparent",
-                                                border: `1px solid ${
-                                                    isSelected
-                                                        ? colors.secondary
-                                                        : isCurrent
-                                                          ? colors.outline + "50"
-                                                          : "transparent"
-                                                }`,
-                                                opacity: !compatible && !isSelected ? 0.55 : 1,
-                                            }}
+                                            onClick={() => { playClick(); setSelectedId(v.id); }}
+                                            aria-pressed={active}
+                                            className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-xl pressable"
+                                            style={{ backgroundColor: active ? colors.surfaceContainerHighest : "transparent" }}
                                         >
-                                            <div
-                                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                                style={{ backgroundColor: TYPE_COLOR[v.versionType] }}
+                                            <span
+                                                className="w-2.5 h-2.5 shrink-0"
+                                                style={{ backgroundColor: TYPE_COLOR[v.versionType], borderRadius: 2 }}
                                                 title={v.versionType}
                                             />
-
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-bold text-sm truncate" style={{ color: colors.onSurface }}>
-                                                        {v.versionNumber}
-                                                    </span>
-                                                    {isCurrent && (
-                                                        <span
-                                                            className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-                                                            style={{ backgroundColor: colors.secondary, color: "#1a1a1a" }}
-                                                        >
-                                                            {t("current_version_badge" as any) || "CURRENT"}
-                                                        </span>
-                                                    )}
-                                                    {isLatest && (
-                                                        <span
-                                                            className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-                                                            style={{ backgroundColor: "#22c55e20", color: "#16a34a" }}
-                                                        >
-                                                            {t("latest_version_badge" as any) || "LATEST"}
-                                                        </span>
-                                                    )}
-                                                    {!compatible && (
-                                                        <span
-                                                            className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-                                                            style={{ backgroundColor: "#ef444420", color: "#ef4444" }}
-                                                        >
-                                                            {t("incompatible_badge" as any) || "INCOMPATIBLE"}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-2 text-xs opacity-70 mt-0.5" style={{ color: colors.onSurfaceVariant }}>
-                                                    <span className="capitalize">{v.versionType}</span>
-                                                    {v.gameVersions.length > 0 && (
-                                                        <>
-                                                            <span aria-hidden="true">&middot;</span>
-                                                            <span className="truncate">
-                                                                MC {v.gameVersions.slice(0, 3).join(", ")}
-                                                                {v.gameVersions.length > 3 ? "..." : ""}
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                    {v.loaders.length > 0 && (
-                                                        <>
-                                                            <span aria-hidden="true">&middot;</span>
-                                                            <span className="truncate capitalize">{v.loaders.join(", ")}</span>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            {v.datePublished && (
-                                                <span
-                                                    className="text-xs whitespace-nowrap hidden md:inline"
-                                                    style={{ color: colors.onSurfaceVariant }}
-                                                >
-                                                    {formatDate(v.datePublished)}
-                                                </span>
-                                            )}
+                                            <span className="flex-1 min-w-0 truncate text-base font-bold" style={{ color: colors.onSurface }}>
+                                                {v.versionNumber}
+                                            </span>
+                                            {badges(v)}
                                         </button>
                                     );
                                 })}
-                            </motion.div>
-                        )}
-                    </div>
+                            </div>
 
-                    <div
-                        className="flex items-center justify-between gap-3 px-6 py-4"
-                        style={{ borderTop: `1px solid ${colors.outline}20`, backgroundColor: colors.surfaceContainer }}
-                    >
-                        <div className="flex items-center gap-2 text-xs" style={{ color: "#f59e0b" }}>
-                            <i className="fa-solid fa-triangle-exclamation" />
-                            <span className="hidden sm:inline">
-                                {t("switch_version_warning" as any) ||
-                                    "Switching versions may break your instance. Back up first."}
-                            </span>
+                            <label
+                                className="flex items-center gap-3 px-5 py-3 cursor-pointer text-sm"
+                                style={{ borderTop: divider, color: colors.onSurface }}
+                                title={t("show_incompatible_hint")}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={showIncompatible}
+                                    onChange={() => { playClick(); setShowIncompatible((v) => !v); }}
+                                    className="w-4 h-4"
+                                    style={{ accentColor: colors.secondary }}
+                                />
+                                {t("show_incompatible")}
+                            </label>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                            <button
-                                type="button"
-                                onClick={onClose}
-                                className="px-4 py-2 rounded-xl text-sm font-medium pressable hover:bg-white/5"
-                                style={{
-                                    color: colors.onSurface,
-                                    border: `1px solid ${colors.outline}40`,
-                                }}
-                            >
-                                {t("cancel" as any) || "Cancel"}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleConfirm}
-                                disabled={!selectedId || isInstalling}
-                                className="px-5 py-2 rounded-xl text-sm font-bold flex items-center gap-2 pressable disabled:opacity-50 disabled:cursor-not-allowed hover:brightness-110"
-                                style={{ backgroundColor: colors.secondary, color: "#1a1a1a" }}
-                            >
-                                {isInstalling ? (
-                                    <>
-                                        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-                                        {t("installing") || "Installing"}
-                                    </>
-                                ) : (
-                                    <>
-                                        <i className="fa-solid fa-right-left" />
-                                        {t("switch_to_version" as any) || "Switch"}
-                                    </>
-                                )}
-                            </button>
+
+                        <div className="flex-1 min-w-0 flex flex-col min-h-0">
+                            {loading ? (
+                                <div className="flex-1 flex flex-col items-center justify-center gap-3" style={{ color: colors.onSurfaceVariant }}>
+                                    <div className="w-8 h-8 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                    <p className="text-sm">{t("loading")}</p>
+                                </div>
+                            ) : error || !shown ? (
+                                <div className="flex-1 flex items-center justify-center p-8 text-center text-base" style={{ color: error ? "#ef4444" : colors.onSurfaceVariant }}>
+                                    {error || t("no_versions_found" as any)}
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="px-6 pt-5 pb-4">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <h3 className="text-2xl font-bold truncate" style={{ color: colors.onSurface }}>
+                                                {shown.versionNumber}
+                                            </h3>
+                                            {badges(shown)}
+                                        </div>
+                                        <p className="text-sm mt-1 capitalize" style={{ color: colors.onSurfaceVariant }}>
+                                            {[
+                                                shown.versionType,
+                                                shown.gameVersions.length > 0 &&
+                                                    `MC ${shown.gameVersions.slice(0, 3).join(", ")}${shown.gameVersions.length > 3 ? "..." : ""}`,
+                                                shown.loaders.join(", "),
+                                                formatDate(shown.datePublished),
+                                            ].filter(Boolean).join(" \u2022 ")}
+                                        </p>
+                                    </div>
+
+                                    <div className="flex-1 overflow-y-auto px-6 py-4 break-words" style={{ borderTop: divider }}>
+                                        <h4 className="text-base font-bold mb-2" style={{ color: colors.onSurface }}>
+                                            {t("version_changes")}
+                                        </h4>
+                                        {shown.changelog?.trim() ? (
+                                            <div
+                                                className="text-sm leading-6 space-y-2 [&_h1]:text-base [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:font-bold [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:underline [&_img]:max-w-full [&_pre]:overflow-x-auto"
+                                                style={{ color: colors.onSurfaceVariant }}
+                                            >
+                                                <ReactMarkdown
+                                                    components={{
+                                                        a: ({ node, href, children, ...props }: any) => (
+                                                            <a
+                                                                {...props}
+                                                                href={href || "#"}
+                                                                onClick={(e) => {
+                                                                    e.preventDefault();
+                                                                    if (getSafeExternalUrl(href)) (window as any).api?.openExternal?.(href);
+                                                                }}
+                                                            >
+                                                                {children}
+                                                            </a>
+                                                        ),
+                                                    }}
+                                                >
+                                                    {shown.changelog}
+                                                </ReactMarkdown>
+                                            </div>
+                                        ) : (
+                                            <p className="text-sm" style={{ color: colors.onSurfaceVariant }}>
+                                                {t("version_no_changelog")}
+                                            </p>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+
+                            <div className="px-6 py-4" style={{ borderTop: divider }}>
+                                <div className="flex items-center gap-2 text-sm mb-3" style={{ color: "#d97706" }}>
+                                    <i className="fa-solid fa-triangle-exclamation shrink-0" />
+                                    <span>{t("switch_version_warning")}</span>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-sm font-semibold truncate" style={{ color: colors.onSurface }}>
+                                        {shown && !shownIsCurrent && currentVersion
+                                            ? `${currentVersion} \u2192 ${shown.versionNumber}`
+                                            : ""}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleConfirm}
+                                        disabled={!shown || shownIsCurrent || isInstalling}
+                                        className="h-11 px-6 shrink-0 rounded-xl text-base font-bold flex items-center gap-2 pressable disabled:opacity-50 disabled:cursor-not-allowed hover:brightness-110"
+                                        style={{ backgroundColor: colors.secondary, color: "#1a1a1a" }}
+                                    >
+                                        {isInstalling ? (
+                                            <>
+                                                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                                {t("installing")}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <i className="fa-solid fa-right-left" />
+                                                {shownIsCurrent ? t("current_version_badge") : t("switch_to_version")}
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </motion.div>

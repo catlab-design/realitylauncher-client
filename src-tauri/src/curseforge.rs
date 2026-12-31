@@ -142,6 +142,7 @@ pub async fn curseforge_get_files(
 
 #[tauri::command]
 pub fn curseforge_clear_cache() -> Result<(), String> {
+    crate::updates::clear_cache();
     Ok(())
 }
 

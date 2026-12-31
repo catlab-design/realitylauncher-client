@@ -40,6 +40,7 @@ pub mod social;
 pub mod tab_badge;
 pub mod telemetry;
 pub mod update;
+pub mod updates;
 pub mod wardrobe;
 pub mod wayland;
 pub mod win_path;

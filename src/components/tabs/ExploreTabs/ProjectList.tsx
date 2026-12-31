@@ -11,6 +11,7 @@ interface ProjectListProps {
     results: ModrinthProject[];
     totalHits: number;
     isLoading: boolean;
+    isPaging?: boolean;
     previewProjectId: string | null;
     page: number;
     totalPages: number;
@@ -27,6 +28,7 @@ export function ProjectList({
     results,
     totalHits,
     isLoading,
+    isPaging = false,
     previewProjectId,
     page,
     totalPages,
@@ -95,19 +97,14 @@ export function ProjectList({
                     <p className="text-sm">{t('try_change_filters')}</p>
                 </motion.div>
             ) : (
-                <motion.div
-                    key={`${layout}-${page}`}
-                    variants={m.fadeIn}
-                    {...m.states}
-                    className={layout === "list" ? "flex flex-col gap-0.5 pb-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-3 pb-4"}
+                // Cards must never start hidden: a stalled entrance animation left the whole grid blank.
+                <div
+                    aria-busy={isPaging}
+                    className={`transition-opacity duration-150 ${isPaging ? "opacity-50 pointer-events-none" : ""} ${layout === "list" ? "flex flex-col gap-0.5 pb-4" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3 gap-3 pb-4"}`}
                 >
-                    {results.map((project, index) => (
-                        <motion.div
-                            key={project.project_id}
-                            variants={layout === "grid" ? m.showcaseItem : undefined}
-                            custom={index}
-                        >
+                    {results.map((project) => (
                             <ProjectCard
+                                key={project.project_id}
                                 colors={colors}
                                 project={project}
                                 isActive={previewProjectId === project.project_id}
@@ -116,9 +113,8 @@ export function ProjectList({
                                 installProgress={installProgress}
                                 layout={layout}
                             />
-                        </motion.div>
                     ))}
-                </motion.div>
+                </div>
             )}
 
             {!isLoading && results.length > 0 && totalPages > 1 && (

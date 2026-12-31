@@ -420,7 +420,7 @@ pub async fn instances_delete(id: String) -> Result<bool, String> {
     Ok(true)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instances_duplicate(id: String) -> Result<Option<GameInstance>, String> {
     let _guard = match crate::op_guard::OperationGuard::try_shared() {
         Some(g) => g,

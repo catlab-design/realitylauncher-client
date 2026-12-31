@@ -119,6 +119,7 @@ export interface LauncherConfig {
   notificationSoundEnabled: boolean;
   rainbowMode: boolean;
   performanceMode?: boolean;
+  textSize?: "normal" | "large" | "xlarge";
   backgroundImage?: string;
   backgroundImageOpacity?: number;
 }

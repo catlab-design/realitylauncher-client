@@ -300,104 +300,62 @@ export function InstanceSettingsModal({
                             <AnimatePresence mode="wait" initial={false}>
                             <motion.div key={settingsTab} variants={m.panelSwap} {...m.states}>
                             {settingsTab === "general" && (
-                                <div className="space-y-4">
-                                    <div className="flex items-start gap-8">
-                                        <div className="flex-1 space-y-4">
-                                            <div>
-                                                <label className="block text-sm font-medium mb-1.5" style={{ color: colors.onSurface }}>{t('instance_name')}</label>
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        type="text"
-                                                        value={editedName}
-                                                        onChange={(e) => setEditedName(e.target.value)}
-                                                        disabled={!!instance.cloudId}
-                                                        className="flex-1 px-4 py-2.5 rounded-xl outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-                                                        style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
-                                                    />
-                                                    {editedName !== instance.name && !instance.cloudId && (
-                                                        <button
-                                                            onClick={() => { playClick(); handleSaveName(); }}
-                                                            className="px-4 py-2 rounded-xl text-sm font-medium"
-                                                            style={{ backgroundColor: colors.secondary, color: "#1a1a1a" }}
-                                                        >
-                                                            {t('save')}
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="space-y-4 pt-2">
-                                                {!instance.cloudId && (
-                                                    <div>
-                                                        <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('duplicate_instance_title')}</h4>
-                                                        <p className="text-xs mb-2 opacity-70" style={{ color: colors.onSurfaceVariant }}>
-                                                            {t('duplicate_instance_desc')}
-                                                        </p>
-                                                        <button
-                                                            onClick={() => {
-                                                                playClick();
-                                                                onDuplicate(instance.id);
-                                                                onClose();
-                                                            }}
-                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition-all hover:opacity-80 border"
-                                                            style={{ backgroundColor: colors.surfaceContainerHighest, borderColor: colors.outline + "20", color: colors.onSurface }}
-                                                        >
-                                                            <i className="fa-regular fa-copy" /> {t('duplicate')}
-                                                        </button>
-                                                    </div>
-                                                )}
-                                                {!instance.cloudId && (
-                                                    <div>
-                                                        <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('export_instance_title')}</h4>
-                                                        <p className="text-xs mb-2 opacity-70" style={{ color: colors.onSurfaceVariant }}>
-                                                            {t('export_instance_desc')}
-                                                        </p>
-                                                        <button
-                                                            onClick={() => { playClick(); setShowExport(true); }}
-                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition-all hover:opacity-80 border"
-                                                            style={{ backgroundColor: colors.surfaceContainerHighest, borderColor: colors.outline + "20", color: colors.onSurface }}
-                                                        >
-                                                            <i className="fa-solid fa-file-export" /> {t('export')}
-                                                        </button>
-                                                    </div>
-                                                )}
-                                                <div>
-                                                    <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('delete_instance_title')}</h4>
-                                                    <p className="text-xs mb-2 opacity-70" style={{ color: colors.onSurfaceVariant }}>
-                                                        {instance.cloudId ? t('server_instance_delete_desc') : t('local_instance_delete_desc')}
-                                                    </p>
-                                                    {deleteConfirm ? (
-                                                        <div className="flex items-center gap-2">
-                                                            <button
-                                                                onClick={() => {
-                                                                    playClick();
-                                                                    onDelete(instance.id);
-                                                                    onClose();
-                                                                }}
-                                                                className="flex items-center gap-2 px-6 py-2 rounded-xl text-sm bg-red-500 text-white font-medium"
-                                                            >
-                                                                <i className="fa-solid fa-trash" /> {t('confirm_delete_btn')}
-                                                            </button>
-                                                            <button
-                                                                onClick={() => { playClick(); setDeleteConfirm(false); }}
-                                                                className="px-4 py-2 rounded-xl text-sm"
-                                                                style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
-                                                            >
-                                                                {t('cancel')}
-                                                            </button>
+                                <div className="space-y-5">
+                                    {!instance.cloudId && (
+                                        <div>
+                                            <label className="block text-sm font-medium mb-1.5" style={{ color: colors.onSurface }}>
+                                                Banner
+                                            </label>
+                                            <div
+                                                className="relative w-full h-28 rounded-2xl overflow-hidden border-2 cursor-pointer group transition-all"
+                                                style={{
+                                                    backgroundColor: colors.surfaceContainerHighest,
+                                                    borderColor: instance.banner ? "transparent" : colors.outline + "20",
+                                                }}
+                                                onClick={async () => {
+                                                    playClick();
+                                                    const result = await window.api?.browseIcon?.();
+                                                    if (result) {
+                                                        onUpdate(instance.id, { banner: result });
+                                                        toast.success("บันทึก Banner แล้ว");
+                                                    }
+                                                }}
+                                            >
+                                                {instance.banner ? (
+                                                    <>
+                                                        <img src={instance.banner} alt="banner" className="w-full h-full object-cover" />
+                                                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
+                                                            <span className="text-white text-sm font-medium flex items-center gap-1.5">
+                                                                <Icons.Edit className="w-4 h-4" /> เปลี่ยน Banner
+                                                            </span>
                                                         </div>
-                                                    ) : (
                                                         <button
-                                                            onClick={() => { playClick(); setDeleteConfirm(true); }}
-                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm border border-red-500/50 text-red-500 hover:bg-red-500/10 transition-colors"
+                                                            type="button"
+                                                            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 hover:bg-red-500/80 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100"
+                                                            title="ลบ Banner"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                playClick();
+                                                                onUpdate(instance.id, { banner: null });
+                                                                toast.success("ลบ Banner แล้ว");
+                                                            }}
                                                         >
-                                                            <i className="fa-solid fa-trash" /> {t('delete_instance_title')}
+                                                            <Icons.Close className="w-3.5 h-3.5 text-white" />
                                                         </button>
-                                                    )}
-                                                </div>
+                                                    </>
+                                                ) : (
+                                                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 opacity-50 group-hover:opacity-80 transition-opacity">
+                                                        <svg className="w-7 h-7" viewBox="0 0 24 24" fill="currentColor" style={{ color: colors.onSurfaceVariant }}>
+                                                            <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
+                                                        </svg>
+                                                        <span className="text-xs" style={{ color: colors.onSurfaceVariant }}>คลิกเพื่อเลือก Banner</span>
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
+                                    )}
+                                    <div className="flex items-end gap-5">
                                         <div className="shrink-0">
-                                            <label className="block text-sm font-medium mb-1.5" style={{ color: colors.onSurface }}>{t('icon')}</label>
                                             <div className="relative group">
                                                 <div
                                                     className={`w-28 h-28 rounded-3xl flex items-center justify-center text-3xl transition-all overflow-hidden border-2 ${instance.cloudId ? "" : "cursor-pointer hover:border-secondary/50"}`}
@@ -452,60 +410,105 @@ export function InstanceSettingsModal({
                                                 )}
                                             </div>
                                         </div>
-                                    </div>
-                                    {!instance.cloudId && (
-                                        <div className="mt-5">
-                                            <label className="block text-sm font-medium mb-1.5" style={{ color: colors.onSurface }}>
-                                                Banner
-                                            </label>
-                                            <div
-                                                className="relative w-full h-28 rounded-2xl overflow-hidden border-2 cursor-pointer group transition-all"
-                                                style={{
-                                                    backgroundColor: colors.surfaceContainerHighest,
-                                                    borderColor: instance.banner ? "transparent" : colors.outline + "20",
-                                                }}
-                                                onClick={async () => {
-                                                    playClick();
-                                                    const result = await window.api?.browseIcon?.();
-                                                    if (result) {
-                                                        onUpdate(instance.id, { banner: result });
-                                                        toast.success("บันทึก Banner แล้ว");
-                                                    }
-                                                }}
-                                            >
-                                                {instance.banner ? (
-                                                    <>
-                                                        <img src={instance.banner} alt="banner" className="w-full h-full object-cover" />
-                                                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                                                            <span className="text-white text-sm font-medium flex items-center gap-1.5">
-                                                                <Icons.Edit className="w-4 h-4" /> เปลี่ยน Banner
-                                                            </span>
-                                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <label className="block text-sm font-medium mb-1.5" style={{ color: colors.onSurface }}>{t('instance_name')}</label>
+                                                <div className="flex gap-2">
+                                                    <input
+                                                        type="text"
+                                                        value={editedName}
+                                                        onChange={(e) => setEditedName(e.target.value)}
+                                                        disabled={!!instance.cloudId}
+                                                        className="flex-1 px-4 py-2.5 rounded-xl outline-none disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+                                                        style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
+                                                    />
+                                                    {editedName !== instance.name && !instance.cloudId && (
                                                         <button
-                                                            type="button"
-                                                            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 hover:bg-red-500/80 flex items-center justify-center transition-colors opacity-0 group-hover:opacity-100"
-                                                            title="ลบ Banner"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                playClick();
-                                                                onUpdate(instance.id, { banner: null });
-                                                                toast.success("ลบ Banner แล้ว");
-                                                            }}
+                                                            onClick={() => { playClick(); handleSaveName(); }}
+                                                            className="px-4 py-2 rounded-xl text-sm font-medium"
+                                                            style={{ backgroundColor: colors.secondary, color: "#1a1a1a" }}
                                                         >
-                                                            <Icons.Close className="w-3.5 h-3.5 text-white" />
+                                                            {t('save')}
                                                         </button>
-                                                    </>
-                                                ) : (
-                                                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 opacity-50 group-hover:opacity-80 transition-opacity">
-                                                        <svg className="w-7 h-7" viewBox="0 0 24 24" fill="currentColor" style={{ color: colors.onSurfaceVariant }}>
-                                                            <path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/>
-                                                        </svg>
-                                                        <span className="text-xs" style={{ color: colors.onSurfaceVariant }}>คลิกเพื่อเลือก Banner</span>
+                                                    )}
+                                                </div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                                {!instance.cloudId && (
+                                                    <div className="flex items-center justify-between gap-6 border-t py-3" style={{ borderColor: colors.outlineVariant }}>
+                                                        <div className="min-w-0">
+                                                        <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('duplicate_instance_title')}</h4>
+                                                        <p className="text-xs opacity-70" style={{ color: colors.onSurfaceVariant }}>
+                                                            {t('duplicate_instance_desc')}
+                                                        </p>
+</div>
+                                                        <button
+                                                            onClick={() => {
+                                                                playClick();
+                                                                onDuplicate(instance.id);
+                                                                onClose();
+                                                            }}
+                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition-all hover:opacity-80 border"
+                                                            style={{ backgroundColor: colors.surfaceContainerHighest, borderColor: colors.outline + "20", color: colors.onSurface }}
+                                                        >
+                                                            <i className="fa-regular fa-copy" /> {t('duplicate')}
+                                                        </button>
                                                     </div>
                                                 )}
-                                            </div>
-                                        </div>
-                                    )}
+                                                {!instance.cloudId && (
+                                                    <div className="flex items-center justify-between gap-6 border-t py-3" style={{ borderColor: colors.outlineVariant }}>
+                                                        <div className="min-w-0">
+                                                        <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('export_instance_title')}</h4>
+                                                        <p className="text-xs opacity-70" style={{ color: colors.onSurfaceVariant }}>
+                                                            {t('export_instance_desc')}
+                                                        </p>
+</div>
+                                                        <button
+                                                            onClick={() => { playClick(); setShowExport(true); }}
+                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm transition-all hover:opacity-80 border"
+                                                            style={{ backgroundColor: colors.surfaceContainerHighest, borderColor: colors.outline + "20", color: colors.onSurface }}
+                                                        >
+                                                            <i className="fa-solid fa-file-export" /> {t('export')}
+                                                        </button>
+                                                    </div>
+                                                )}
+                                                <div className="flex items-center justify-between gap-6 border-t py-3" style={{ borderColor: colors.outlineVariant }}>
+                                                    <div className="min-w-0">
+                                                    <h4 className="text-sm font-medium mb-1" style={{ color: colors.onSurface }}>{t('delete_instance_title')}</h4>
+                                                    <p className="text-xs opacity-70" style={{ color: colors.onSurfaceVariant }}>
+                                                        {instance.cloudId ? t('server_instance_delete_desc') : t('local_instance_delete_desc')}
+                                                    </p>
+</div>
+                                                    {deleteConfirm ? (
+                                                        <div className="flex items-center gap-2">
+                                                            <button
+                                                                onClick={() => {
+                                                                    playClick();
+                                                                    onDelete(instance.id);
+                                                                    onClose();
+                                                                }}
+                                                                className="flex items-center gap-2 px-6 py-2 rounded-xl text-sm bg-red-500 text-white font-medium"
+                                                            >
+                                                                <i className="fa-solid fa-trash" /> {t('confirm_delete_btn')}
+                                                            </button>
+                                                            <button
+                                                                onClick={() => { playClick(); setDeleteConfirm(false); }}
+                                                                className="px-4 py-2 rounded-xl text-sm"
+                                                                style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
+                                                            >
+                                                                {t('cancel')}
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => { playClick(); setDeleteConfirm(true); }}
+                                                            className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm bg-red-500/10 text-red-500 hover:bg-red-500/20 transition-colors"
+                                                        >
+                                                            <i className="fa-solid fa-trash" /> {t('delete_instance_title')}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                    </div>
                                 </div>
                             )}
                             {settingsTab === "installation" && (
@@ -653,7 +656,7 @@ export function InstanceSettingsModal({
                                                         }}
                                                         className="sr-only peer"
                                                     />
-                                                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                                                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-md peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
                                                 </label>
                                             </div>
                                             <div className="p-4 rounded-xl flex items-center justify-between transition-colors" style={{ backgroundColor: colors.surfaceContainerHighest }}>
@@ -665,8 +668,8 @@ export function InstanceSettingsModal({
                                                 </div>
                                                 <button
                                                     onClick={() => { playClick(); onRepair?.(instance.id); onClose(); }}
-                                                    className="px-6 py-2.5 rounded-xl text-sm font-bold transition-all hover:bg-red-500 hover:text-white border flex items-center gap-2 shrink-0"
-                                                    style={{ borderColor: colors.outline + "30", color: colors.onSurface }}
+                                                    className="px-6 py-2.5 rounded-xl text-sm font-bold transition-all hover:bg-red-500 hover:text-white bg-black/5 flex items-center gap-2 shrink-0"
+                                                    style={{ color: colors.onSurface }}
                                                 >
                                                     <Icons.Wrench className="w-4 h-4" />
                                                     {t('repair_files' as any)}

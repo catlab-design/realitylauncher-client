@@ -188,7 +188,7 @@ pub async fn ensure_compatible_java(
 
 
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn detect_java_installations() -> Vec<serde_json::Value> {
     let config = crate::config::config_get();
     let jp = config.java_paths.clone().unwrap_or_default();
@@ -550,7 +550,7 @@ fn clear_recorded_java_path(major: i32) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_java(major_version: i32) -> serde_json::Value {
     let dirs: Vec<PathBuf> = [false, true]
         .into_iter()
@@ -569,7 +569,7 @@ pub fn delete_java(major_version: i32) -> serde_json::Value {
     serde_json::json!({ "ok": true, "message": format!("ลบ Java {major_version} สำเร็จ") })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn test_java_execution(java_path: String) -> serde_json::Value {
     if !Path::new(&java_path).exists() {
         return serde_json::json!({ "ok": false, "error": "ไม่พบ Java" });
@@ -608,7 +608,7 @@ pub fn test_java_execution(java_path: String) -> serde_json::Value {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn auto_detect_java() -> Option<String> {
     let list = detect_java_installations();
     if let Some(first) = list.first() {

@@ -43,7 +43,7 @@ pub struct DatapackItem {
     pub size: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_get_mods(instance_id: String) -> Vec<ModItem> {
     let mods_dir = get_instance_dir(&instance_id).join("mods");
     let mut mods = Vec::new();
@@ -103,7 +103,7 @@ pub fn instance_delete_mod(instance_id: String, mod_file_name: String) -> Result
     Ok(false)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_get_resource_packs(instance_id: String) -> Vec<ResourcePackItem> {
     let dir = get_instance_dir(&instance_id).join("resourcepacks");
     let mut items = Vec::new();
@@ -134,7 +134,7 @@ pub fn instance_get_resource_packs(instance_id: String) -> Vec<ResourcePackItem>
     items
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_get_shaders(instance_id: String) -> Vec<ShaderItem> {
     let dir = get_instance_dir(&instance_id).join("shaderpacks");
     let mut items = Vec::new();
@@ -165,7 +165,7 @@ pub fn instance_get_shaders(instance_id: String) -> Vec<ShaderItem> {
     items
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_get_datapacks(instance_id: String) -> Vec<DatapackItem> {
     let saves_dir = get_instance_dir(&instance_id).join("saves");
     let mut items = Vec::new();
@@ -732,17 +732,17 @@ fn list_packs_in_dir(instance_id: &str, subdir: &str, content_type: &str) -> Lis
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_list_resourcepacks(instance_id: String) -> ListResult {
     list_packs_in_dir(&instance_id, "resourcepacks", "resourcepack")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_list_shaders(instance_id: String) -> ListResult {
     list_packs_in_dir(&instance_id, "shaderpacks", "shader")
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_list_datapacks(instance_id: String) -> ListResult {
     let instance_dir = crate::instances::get_instance_dir(&instance_id);
     let saves_dir = instance_dir.join("saves");
@@ -1298,7 +1298,7 @@ fn copy_into(src: &std::path::Path, target: &std::path::Path) -> std::io::Result
     fs::copy(src, target).map(|_| ())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instance_add_content_file(
     instance_id: String,
     file_path: String,

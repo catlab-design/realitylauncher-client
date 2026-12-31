@@ -401,6 +401,7 @@ pub(crate) async fn get_neoforge_versions(game_version: &str) -> Result<Vec<Stri
 
 #[tauri::command]
 pub fn modrinth_clear_cache() -> Result<(), String> {
+    crate::updates::clear_cache();
     Ok(())
 }
 

@@ -1,3 +1,4 @@
+import { tint } from "../../../lib/utils";
 import React, { type MouseEvent } from "react";
 import { motion } from "framer-motion";
 import { Icons } from "../../ui/Icons";
@@ -119,8 +120,8 @@ export function ImportModpackModal({
                             className={`rounded-2xl p-10 text-center border-2 border-dashed mb-5 cursor-pointer transition-[background-color,border-color,box-shadow] duration-300 ${isDragging ? 'border-solid' : 'hover:bg-black/5'}`}
                             style={{
                                 borderColor: isDragging ? colors.secondary : colors.outline,
-                                backgroundColor: isDragging ? `${colors.secondary}15` : colors.surfaceContainer,
-                                boxShadow: isDragging ? `0 20px 40px ${colors.secondary}10` : 'none'
+                                backgroundColor: isDragging ? `${tint(colors.secondary, "15")}` : colors.surfaceContainer,
+                                boxShadow: isDragging ? `0 20px 40px ${tint(colors.secondary, "10")}` : 'none'
                             }}
                             onClick={onImport}
                         >

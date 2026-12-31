@@ -1564,7 +1564,7 @@ pub async fn instances_pre_install(file_path: String) -> PreInstallResult {
 
 
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn instances_list_files(
     instance_id: String,
     sub_path: Option<String>,

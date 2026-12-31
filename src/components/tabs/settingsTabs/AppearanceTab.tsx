@@ -6,7 +6,9 @@ import { getContrastColor } from "../../../lib/utils";
 import type { ColorTheme, LauncherConfig } from "../../../types/launcher";
 import type { SettingsTabProps } from "./AccountTab";
 import { useTranslation } from "../../../hooks/useTranslation";
+import { TEXT_SCALE, type TextSize } from "../../../lib/textSize";
 import { SettingsPage, SettingsSection, SettingsRow, Toggle, buttonClass, buttonStyle } from "./SettingsUI";
+import { LanguageRow } from "./LanguageRow";
 
 
 export function AppearanceTab({ config, updateConfig, colors }: SettingsTabProps) {
@@ -26,7 +28,11 @@ export function AppearanceTab({ config, updateConfig, colors }: SettingsTabProps
 
     return (
         <div>
-        <SettingsPage title={t('appearance_and_themes')} colors={colors}>
+        <SettingsPage title={t('tab_display')} colors={colors}>
+            <SettingsSection colors={colors}>
+                <LanguageRow config={config} updateConfig={updateConfig} colors={colors} />
+            </SettingsSection>
+
             {}
             <SettingsSection title={t('theme_mode')} colors={colors}>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -124,6 +130,28 @@ export function AppearanceTab({ config, updateConfig, colors }: SettingsTabProps
                                         {item.label}
                                     </span>
                                 </div>
+                            </button>
+                        );
+                    })}
+                </div>
+            </SettingsSection>
+
+            <SettingsSection title={t('text_size')} colors={colors}>
+                <div className="grid grid-cols-3 gap-3">
+                    {(Object.keys(TEXT_SCALE) as TextSize[]).map((size) => {
+                        const isActive = (config.textSize ?? "normal") === size;
+                        return (
+                            <button
+                                key={size}
+                                type="button"
+                                aria-pressed={isActive}
+                                onClick={() => handleUpdate({ textSize: size })}
+                                className="flex flex-col items-center gap-1 rounded-sm px-3 py-4 cursor-pointer hover:brightness-105"
+                                style={{ backgroundColor: colors.surfaceContainer, color: colors.onSurface, border: `2px solid ${isActive ? colors.secondary : colors.outlineVariant}` }}
+                            >
+                                {/* Fixed sizes: each sample shows what that choice looks like. */}
+                                <span style={{ fontSize: 20 * TEXT_SCALE[size] }}>{t('text_size_sample')}</span>
+                                <span style={{ fontSize: 13 }}>{t(`text_size_${size}`)}</span>
                             </button>
                         );
                     })}
@@ -236,35 +264,22 @@ export function AppearanceTab({ config, updateConfig, colors }: SettingsTabProps
                 <SettingsRow
                     colors={colors}
                     icon={<i className="fa-solid fa-wand-magic-sparkles text-base" style={{ color: config.rainbowMode ? colors.secondary : colors.onSurface }}></i>}
-                    title={
-                        <span className="inline-flex items-center gap-2">
-                            {t('rainbow_mode')}
-                            <span className="text-xs px-2 py-0.5 rounded-full font-bold uppercase tracking-wide" style={{ backgroundColor: colors.secondary, color: "#111" }}>{t('beta')}</span>
-                        </span>
-                    }
+                    title={t('rainbow_mode')}
                     description={config.performanceMode && config.rainbowMode ? t('rainbow_paused_performance') : t('rainbow_mode_desc')}
                 >
                     <Toggle
-                        checked={!!config.rainbowMode}
+                        checked={!!config.rainbowMode && !config.performanceMode}
                         label={t('rainbow_mode')}
                         colors={colors}
-                        onChange={() => handleUpdate({ rainbowMode: !config.rainbowMode })}
+                        onChange={() => {
+                            const enable = !(config.rainbowMode && !config.performanceMode);
+                            // Performance mode suspends rainbow, so turning rainbow on has to leave it.
+                            if (enable && config.performanceMode) toast.success(t('rainbow_left_performance'));
+                            handleUpdate(enable ? { rainbowMode: true, performanceMode: false } : { rainbowMode: false });
+                        }}
                     />
                 </SettingsRow>
 
-                <SettingsRow
-                    colors={colors}
-                    icon={<i className="fa-solid fa-gauge-high text-base" style={{ color: config.performanceMode ? colors.secondary : colors.onSurface }}></i>}
-                    title={t('performance_mode')}
-                    description={t('performance_mode_desc')}
-                >
-                    <Toggle
-                        checked={!!config.performanceMode}
-                        label={t('performance_mode')}
-                        colors={colors}
-                        onChange={() => handleUpdate({ performanceMode: !config.performanceMode })}
-                    />
-                </SettingsRow>
             </SettingsSection>
 
             <SettingsSection title={t('background_image') || "ภาพพื้นหลัง"} colors={colors}>
@@ -367,28 +382,6 @@ export function AppearanceTab({ config, updateConfig, colors }: SettingsTabProps
                         </span>
                     </SettingsRow>
                 )}
-            </SettingsSection>
-
-            <SettingsSection title={t('audio_header')} colors={colors}>
-                {[
-                    { id: "clickSoundEnabled", label: t('click_sound'), icon: "fa-computer-mouse", desc: t('click_sound_desc') },
-                    { id: "notificationSoundEnabled", label: t('notification_sound'), icon: "fa-bell", desc: t('notification_sound_desc') }
-                ].map((item) => (
-                    <SettingsRow
-                        key={item.id}
-                        colors={colors}
-                        icon={<i className={`fa-solid ${item.icon} text-base`}></i>}
-                        title={item.label}
-                        description={item.desc}
-                    >
-                        <Toggle
-                            checked={!!(config as any)[item.id]}
-                            label={item.label}
-                            colors={colors}
-                            onChange={() => handleUpdate({ [item.id]: !(config as any)[item.id] })}
-                        />
-                    </SettingsRow>
-                ))}
             </SettingsSection>
         </SettingsPage>
         </div>

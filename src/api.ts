@@ -235,6 +235,8 @@ export const api = {
     modrinthGetGameVersions: () => invoke<{ version: string; version_type: string }[]>('modrinth_get_game_versions'),
     modrinthGetVersions: (projectId: string, _gameVersion?: string, _loader?: string) =>
         invoke<any[]>('modrinth_get_versions', { projectId }),
+    contentCheckUpdates: (instanceId: string, contentType: string, items: any[], minecraftVersion?: string, loader?: string) =>
+        invoke<boolean[]>('content_check_updates', { instanceId, contentType, items, minecraftVersion, loader }),
     modrinthGetLoaderVersions: (loader: string, gameVersion?: string) =>
         invoke<any[]>('modrinth_get_loader_versions', { loader, gameVersion }),
 
@@ -422,6 +424,7 @@ export const api = {
         }),
     catskincClearAssets: (payload: { mode: 'all' | 'skin' | 'mouth'; gameDirectory?: string }) =>
         invoke<SimpleResult>('catskinc_clear_assets', { mode: payload.mode, gameDirectory: payload.gameDirectory }),
+    skinImage: (url: string) => invoke<string>('skin_image', { url }),
     minecraftGetProfile: (options?: { forceRefresh?: boolean }) =>
         invoke<any>('minecraft_get_profile', { forceRefresh: options?.forceRefresh }),
     minecraftUploadSkin: (dataUrl: string, variant: 'classic' | 'slim', fileName?: string) =>

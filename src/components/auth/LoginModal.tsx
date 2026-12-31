@@ -1,6 +1,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Icons } from "../ui/Icons";
+import { InPage } from "./InPage";
 import { useTranslation } from "../../hooks/useTranslation";
 import { playClick } from "../../lib/sounds";
 import { useMotionPreset } from "../../lib/motion";
@@ -29,21 +30,21 @@ export function LoginModal({
     };
 
     return (
+        <InPage>
         <AnimatePresence>
             {isOpen && (
                 <motion.div
-                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3 backdrop-blur-md sm:p-5"
-                    onClick={handleClose}
+                    className="pointer-events-auto absolute inset-0 flex overflow-y-auto px-6 py-8"
+                    style={{ backgroundColor: colors.surface }}
                     variants={m.modal.backdrop}
                     {...m.states}
                 >
                     <motion.div
                         role="dialog"
-                        aria-modal="true"
+                        aria-modal="false"
                         aria-label={t('login')}
-                        className="flex w-full max-w-[520px] flex-col overflow-hidden rounded-3xl shadow-2xl"
+                        className="m-auto flex shrink-0 w-full max-w-[520px] flex-col overflow-hidden rounded-3xl"
                         style={{ backgroundColor: colors.surface }}
-                        onClick={(e) => e.stopPropagation()}
                         variants={m.modal.panel}
                     >
                         <div className="flex items-start justify-between gap-4 px-8 pt-8 pb-2">
@@ -110,5 +111,6 @@ export function LoginModal({
                 </motion.div>
             )}
         </AnimatePresence>
+        </InPage>
     );
 }

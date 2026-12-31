@@ -55,7 +55,7 @@ export function ContentTabs({
                         role="tab"
                         aria-selected={active}
                         onClick={() => { playClick(); onTabChange(tab.id); }}
-                        className="relative flex items-center gap-1.5 pt-1 pb-3 text-[15px] font-semibold whitespace-nowrap transition-colors text-(--tab-fg) hover:text-(--tab-hover)"
+                        className="relative flex items-center gap-2 pt-1 pb-2.5 text-base font-medium whitespace-nowrap transition-colors text-(--tab-fg) hover:text-(--tab-hover)"
                         style={{
                             "--tab-fg": active ? colors.onSurface : colors.onSurfaceVariant,
                             "--tab-hover": colors.onSurface,
@@ -64,7 +64,7 @@ export function ContentTabs({
                         <TabIcon className="w-4.5 h-4.5 shrink-0" />
                         <span>{tab.label}</span>
                         <span
-                            className="text-[13px] font-medium tabular-nums"
+                            className="text-sm tabular-nums"
                             style={{ color: colors.onSurfaceVariant, opacity: active ? 0.9 : 0.7 }}
                         >
                             {tab.id === "mods" && modsLoading ? "..." : tab.count}
@@ -72,7 +72,7 @@ export function ContentTabs({
                         {active && (
                             <motion.div
                                 layoutId="instance-content-tab-underline"
-                                className="absolute left-0 right-0 -bottom-px h-0.5 rounded-full"
+                                className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full"
                                 style={{ backgroundColor: colors.secondary }}
                                 transition={{ type: "spring", stiffness: 500, damping: 40 }}
                             />

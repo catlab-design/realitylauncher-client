@@ -1,3 +1,4 @@
+import { tint } from "../lib/utils";
 import { lazy, memo, Suspense, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 
 import { toast } from "react-hot-toast";
@@ -5,6 +6,8 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { LoginModal } from "./auth/LoginModal";
+import { AuthField, AuthSubmit, CatIDFrame } from "./auth/CatIDAuth";
+import { InPage } from "./auth/InPage";
 import { CatIDLoginModal } from "./auth/CatIDLoginModal";
 import { MicrosoftVerificationModal, type MicrosoftLoginStage } from "./auth/MicrosoftVerificationModal";
 import { MCHead } from "./ui/MCHead";
@@ -289,160 +292,53 @@ function LauncherAppOverlaysImpl({
         colors={colors}
       />
 
+      <InPage>
       <AnimatePresence>
       {catIDRegisterOpen && (
-        <motion.div key="catid-register" className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 p-3 backdrop-blur-md sm:p-5" variants={m.modal.backdrop} {...m.states}>
+        <motion.div key="catid-register" className="pointer-events-auto absolute inset-0 flex overflow-y-auto px-6 py-8" style={{ backgroundColor: colors.surface }} variants={m.modal.backdrop} {...m.states}>
           <motion.div
-            className="flex w-full max-w-[520px] flex-col overflow-hidden rounded-3xl shadow-2xl"
+            className="m-auto flex shrink-0 w-full max-w-[520px] flex-col overflow-hidden rounded-xs"
             style={{ backgroundColor: colors.surface }}
             variants={m.modal.panel}
           >
-            <div className="flex items-start justify-between gap-4 px-8 pt-8 pb-2">
-              <div>
-                <h2 className="font-display text-3xl leading-tight" style={{ color: colors.onSurface }}>
-                  {t("create_new_account")}
-                </h2>
-                <p className="text-base mt-2" style={{ color: colors.onSurfaceVariant }}>
-                  {t("start_new_journey")}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCatIDRegisterOpen(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-full shrink-0 transition hover:brightness-110"
-                style={{ color: colors.onSurface, backgroundColor: colors.surfaceContainerHighest }}
-                aria-label={t("close")}
-              >
-                <Icons.Close className="w-5 h-5" />
-              </button>
-            </div>
-
-            
-            <div className="px-8 pt-5 pb-8 flex flex-col gap-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold" style={{ color: colors.onSurface }}>
-                    {t("username")}
-                  </label>
-                  <input
-                    id="catid-reg-username"
-                    type="text"
-                    placeholder={t("username_placeholder")}
-                    className="w-full h-12 px-4 rounded-xl border border-transparent outline-none text-[15px]"
-                    style={{
-                      backgroundColor: colors.surfaceContainerHighest,
-                      color: colors.onSurface,
-                    }}
-                    value={catIDRegisterData.username}
-                    onChange={(e) =>
-                      setCatIDRegisterData((prev) => ({
-                        ...prev,
-                        username: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-semibold" style={{ color: colors.onSurface }}>
-                    {t("email")}
-                  </label>
-                  <input
-                    id="catid-reg-email"
-                    type="email"
-                    placeholder={t("email")}
-                    className="w-full h-12 px-4 rounded-xl border border-transparent outline-none text-[15px]"
-                    style={{
-                      backgroundColor: colors.surfaceContainerHighest,
-                      color: colors.onSurface,
-                    }}
-                    value={catIDRegisterData.email}
-                    onChange={(e) =>
-                      setCatIDRegisterData((prev) => ({
-                        ...prev,
-                        email: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-semibold" style={{ color: colors.onSurface }}>
-                  {t("password")}
-                </label>
-                <input
-                  id="catid-reg-password"
-                  type="password"
-                  placeholder={t("password")}
-                  className="w-full h-12 px-4 rounded-xl border border-transparent outline-none text-[15px]"
-                  style={{
-                    backgroundColor: colors.surfaceContainerHighest,
-                    color: colors.onSurface,
-                  }}
-                  value={catIDRegisterData.password}
-                  onChange={(e) =>
-                    setCatIDRegisterData((prev) => ({
-                      ...prev,
-                      password: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-
-              <div className="space-y-2">
-                <label className="text-sm font-semibold" style={{ color: colors.onSurface }}>
-                  {t("confirm_password")}
-                </label>
-                <input
-                  id="catid-reg-confirm"
-                  type="password"
-                  placeholder={t("confirm_password")}
-                  className="w-full h-12 px-4 rounded-xl border border-transparent outline-none text-[15px]"
-                  style={{
-                    backgroundColor: colors.surfaceContainerHighest,
-                    color: colors.onSurface,
-                  }}
-                  value={catIDRegisterData.confirmPassword}
-                  onChange={(e) =>
-                    setCatIDRegisterData((prev) => ({
-                      ...prev,
-                      confirmPassword: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col gap-2 mt-4">
-                <button
-                  onClick={() => void handleCatIDRegister()}
-                  disabled={isRegistering}
-                  className="w-full h-12 rounded-xl text-base font-bold transition hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
-                  style={{ backgroundColor: "#8b5cf6", color: "#ffffff" }}
-                >
-                  {t("register_now")}
-                </button>
-                <button
-                  onClick={() => {
-                    setCatIDRegisterOpen(false);
-                    setCatIDLoginOpen(true);
-                  }}
-                  className="w-full py-2.5 rounded-xl text-sm font-semibold opacity-70 hover:opacity-100 transition-opacity"
-                  style={{ color: colors.onSurface }}
-                >
-                  {t("already_have_account")}
-                </button>
-              </div>
-            </div>
+            <CatIDFrame
+              tab="register"
+              onTab={() => { setCatIDRegisterOpen(false); setCatIDLoginOpen(true); }}
+              onClose={() => setCatIDRegisterOpen(false)}
+              colors={colors}
+            >
+              <AuthField id="catid-reg-username" type="text" label={t("username")} icon={<Icons.Person />} colors={colors}
+                value={catIDRegisterData.username}
+                onChange={(e) => setCatIDRegisterData((prev) => ({ ...prev, username: e.target.value }))}
+              />
+              <AuthField id="catid-reg-email" type="email" label={t("email")} icon={<Icons.Email />} colors={colors}
+                value={catIDRegisterData.email}
+                onChange={(e) => setCatIDRegisterData((prev) => ({ ...prev, email: e.target.value }))}
+              />
+              <AuthField id="catid-reg-password" type="password" label={t("password")} icon={<Icons.Lock />} colors={colors}
+                value={catIDRegisterData.password}
+                onChange={(e) => setCatIDRegisterData((prev) => ({ ...prev, password: e.target.value }))}
+              />
+              <AuthField id="catid-reg-confirm" type="password" label={t("confirm_password")} icon={<Icons.Lock />} colors={colors}
+                value={catIDRegisterData.confirmPassword}
+                onChange={(e) => setCatIDRegisterData((prev) => ({ ...prev, confirmPassword: e.target.value }))}
+              />
+              <AuthSubmit colors={colors} onClick={() => void handleCatIDRegister()} disabled={isRegistering}>
+                {t("register_now")}
+              </AuthSubmit>
+            </CatIDFrame>
           </motion.div>
         </motion.div>
       )}
       </AnimatePresence>
+      </InPage>
 
+      <InPage>
       <AnimatePresence>
       {verificationWaiting && (
-        <motion.div key="verification-waiting" className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 p-3 backdrop-blur-md sm:p-5" variants={m.modal.backdrop} {...m.states}>
+        <motion.div key="verification-waiting" className="pointer-events-auto absolute inset-0 flex overflow-y-auto px-6 py-8" style={{ backgroundColor: colors.surface }} variants={m.modal.backdrop} {...m.states}>
           <motion.div
-            className="flex w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-white/10"
+            className="m-auto flex shrink-0 w-full max-w-[480px] flex-col overflow-hidden rounded-2xl"
             style={{ backgroundColor: colors.surface }}
             variants={m.modal.panel}
           >
@@ -458,7 +354,7 @@ function LauncherAppOverlaysImpl({
                 <div
                   className="flex h-10 w-10 items-center justify-center rounded-md animate-pulse"
                   style={{
-                    backgroundColor: `${colors.secondary}20`,
+                    backgroundColor: `${tint(colors.secondary, "20")}`,
                     color: colors.secondary,
                   }}
                 >
@@ -538,12 +434,14 @@ function LauncherAppOverlaysImpl({
         </motion.div>
       )}
       </AnimatePresence>
+      </InPage>
 
+      <InPage>
       <AnimatePresence>
       {forgotPasswordOpen && (
-        <motion.div key="forgot-password" className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 p-3 backdrop-blur-md sm:p-5" variants={m.modal.backdrop} {...m.states}>
+        <motion.div key="forgot-password" className="pointer-events-auto absolute inset-0 flex overflow-y-auto px-6 py-8" style={{ backgroundColor: colors.surface }} variants={m.modal.backdrop} {...m.states}>
           <motion.div
-            className="flex w-full max-w-[480px] flex-col overflow-hidden rounded-2xl border border-white/10"
+            className="m-auto flex shrink-0 w-full max-w-[480px] flex-col overflow-hidden rounded-2xl"
             style={{ backgroundColor: colors.surface }}
             variants={m.modal.panel}
           >
@@ -805,12 +703,14 @@ function LauncherAppOverlaysImpl({
         </motion.div>
       )}
       </AnimatePresence>
+      </InPage>
 
+      <InPage>
       <AnimatePresence>
       {linkCatIDOpen && (
-        <motion.div key="link-catid" className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 p-3 backdrop-blur-md sm:p-5" variants={m.modal.backdrop} {...m.states}>
+        <motion.div key="link-catid" className="pointer-events-auto absolute inset-0 flex overflow-y-auto px-6 py-8" style={{ backgroundColor: colors.surface }} variants={m.modal.backdrop} {...m.states}>
           <motion.div
-            className="flex w-full max-w-[520px] flex-col overflow-hidden rounded-3xl shadow-2xl"
+            className="m-auto flex shrink-0 w-full max-w-[520px] flex-col overflow-hidden rounded-3xl"
             style={{ backgroundColor: colors.surface }}
             variants={m.modal.panel}
           >
@@ -914,6 +814,7 @@ function LauncherAppOverlaysImpl({
         </motion.div>
       )}
       </AnimatePresence>
+      </InPage>
 
       <AnimatePresence>
       {accountManagerOpen && (
@@ -979,7 +880,7 @@ function LauncherAppOverlaysImpl({
                       className="group flex items-center gap-4 p-4 rounded-2xl transition-all border relative overflow-hidden"
                       style={{
                         backgroundColor: isActive
-                          ? `${colors.secondary}15`
+                          ? `${tint(colors.secondary, "15")}`
                           : colors.surfaceContainer,
                         borderColor: isActive ? colors.secondary : "transparent",
                       }}
@@ -1130,7 +1031,7 @@ function LauncherAppOverlaysImpl({
                 style={{
                   borderColor: isDragging ? colors.secondary : colors.onSurfaceVariant,
                   backgroundColor: isDragging
-                    ? `${colors.secondary}15`
+                    ? `${tint(colors.secondary, "15")}`
                     : colors.surfaceContainer,
                 }}
                 onDragOver={(e) => {

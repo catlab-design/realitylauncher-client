@@ -20,6 +20,11 @@ export function formatPlayTime(
     return `${hours} ${units.hours}`;
 }
 
+/** File name that stays the same when a mod or pack is switched off (which renames it to *.disabled). */
+export function stableFileName(filename: string): string {
+    return filename.replace(/(\.disabled)+$/, "");
+}
+
 export function getLoaderLabel(loader: string): string {
     const labels: Record<string, string> = {
         vanilla: "Vanilla",

@@ -1545,3 +1545,75 @@ mod catskinc_host_tests {
         assert!(!super::is_retired_catskinc_host("my-skins.example.com"));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Skin image cache
+// ---------------------------------------------------------------------------
+
+/// Mojang names a texture after a hash of its content, so a saved copy never goes stale.
+const IMMUTABLE_SKIN_PREFIX: &str = "https://textures.minecraft.net/texture/";
+
+fn skin_cache_file_name(url: &str) -> Option<String> {
+    let id = url.strip_prefix(IMMUTABLE_SKIN_PREFIX)?;
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("{id}.png"))
+}
+
+/// Returns a Mojang skin as a data URL, downloading it only the first time.
+#[tauri::command]
+pub async fn skin_image(app: tauri::AppHandle, url: String) -> Result<String, String> {
+    use tauri::Manager;
+
+    let name = skin_cache_file_name(&url).ok_or("Not a Mojang texture URL")?;
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("skins");
+    let path = dir.join(name);
+
+    let bytes = match fs::read(&path) {
+        Ok(bytes) if bytes.starts_with(b"\x89PNG") => bytes,
+        _ => {
+            let response = crate::http_client::HTTP_CLIENT
+                .get(&url)
+                .timeout(Duration::from_secs(20))
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(|e| e.to_string())?;
+            let bytes = response.bytes().await.map_err(|e| e.to_string())?.to_vec();
+            if !bytes.starts_with(b"\x89PNG") {
+                return Err("Texture is not a PNG".to_string());
+            }
+            // A failed write only means the next call downloads again.
+            if fs::create_dir_all(&dir).is_ok() {
+                let _ = fs::write(&path, &bytes);
+            }
+            bytes
+        }
+    };
+
+    let encoded = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    Ok(format!("data:image/png;base64,{encoded}"))
+}
+
+#[cfg(test)]
+mod skin_cache_tests {
+    use super::skin_cache_file_name;
+
+    #[test]
+    fn only_mojang_textures_are_cached() {
+        assert_eq!(
+            skin_cache_file_name("https://textures.minecraft.net/texture/0a1b2c"),
+            Some("0a1b2c.png".to_string())
+        );
+        for url in [
+            "https://textures.minecraft.net/texture/../../x",
+            "https://textures.minecraft.net/texture/",
+            "https://textures.minecraft.net.evil.com/texture/0a",
+            "http://textures.minecraft.net/texture/0a",
+            "https://mc-heads.net/skin/name",
+        ] {
+            assert_eq!(skin_cache_file_name(url), None, "{url}");
+        }
+    }
+}

@@ -7,7 +7,10 @@
       "dependencies": {
         "@fontsource-variable/inter": "^5.2.8",
         "@fontsource/archivo-black": "^5.3.0",
+        "@fontsource/kanit": "^6.0.2",
         "@fontsource/prompt": "^5.2.8",
+        "@fortawesome/fontawesome-free": "6.4.0",
+        "@material-symbols/svg-400": "^0.51.0",
         "@tailwindcss/vite": "^4.1.18",
         "@tauri-apps/api": "^2.11.0",
         "framer-motion": "^12",
@@ -129,7 +132,11 @@
 
     "@fontsource/archivo-black": ["@fontsource/archivo-black@5.3.0", "", {}, "sha512-7EsTIQ+Blf96ktpzTUpI7msi+u9/AJxM/GZxOSkEubVd1jSTrFSTNxMgfpX/8rQsjZ+19a+qvRbtcTEp5J/72g=="],
 
+    "@fontsource/kanit": ["@fontsource/kanit@6.0.2", "", {}, "sha512-9/hcxbfaDoD1kSgwMM4Y1pBx0PNQMgljUtaloSx5+xL9ItoeUGPliA8ShIHbogBsKhK0nkhREqheSu50tqzvew=="],
+
     "@fontsource/prompt": ["@fontsource/prompt@5.2.8", "", {}, "sha512-/ocBE0NMMgfzKXcwTsKDJOppc3UA7dBGl127b9uhNzqUlP0720FCSuUXEp2iJb7uC/jnfHW1da7oZtAHDv3whg=="],
+
+    "@fortawesome/fontawesome-free": ["@fortawesome/fontawesome-free@6.4.0", "", { "hasInstallScript": true }, "sha512-0NyytTlPJwB/BF5LtRV8rrABDbe3TdTXqNB3PdZ+UUUZAEIrdOJdmABqKjt4AXwIoJNaRVVZEXxpNrqvE1GAYQ=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 
@@ -140,6 +147,8 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.5.5", "", {}, "sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
+
+    "@material-symbols/svg-400": ["@material-symbols/svg-400@0.51.0", "", {}, "sha512-PYDkdBO+hmIkI+2+AKXdQChuF7r+s6YvjfOJG9HaNE8K6e2t6lYb5xjTt+iu8LwJQsc0oOBwKj0n97wgge/Uxg=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.0-beta.27", "", {}, "sha512-+d0F4MKMCbeVUJwG96uQ4SgAznZNSq93I3V+9NHA4OpvqG8mRCpGdKmK8l/dl02h2CCDHwW2FqilnTyDcAnqjA=="],
 

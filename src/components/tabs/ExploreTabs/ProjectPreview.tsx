@@ -52,7 +52,7 @@ export function ProjectPreview({
 
     if (isLoading) {
         return (
-            <div className="rounded-2xl overflow-hidden sticky top-4 flex flex-col h-[calc(100vh-2rem)] animate-pulse"
+            <div className="rounded-2xl overflow-hidden sticky top-30 flex flex-col h-[calc(100vh-12rem)] animate-pulse"
                 style={{
                     backgroundColor: colors.surfaceContainer,
                     border: `1px solid ${colors.outline}20`,
@@ -62,7 +62,7 @@ export function ProjectPreview({
                     style={{ backgroundColor: `${colors.surfaceContainerHighest}` }}>
                     <div className="absolute -bottom-8 left-6 w-20 h-20 rounded-2xl p-0.5 z-10"
                         style={{ backgroundColor: colors.surface }}>
-                        <div className="w-full h-full rounded-[14px]"
+                        <div className="w-full h-full rounded-sm"
                             style={{ backgroundColor: `${colors.surfaceContainerHighest}80` }} />
                     </div>
                 </div>
@@ -103,7 +103,7 @@ export function ProjectPreview({
 
     if (!project) {
         return (
-            <motion.div variants={m.fadeIn} {...m.states} className="h-full rounded-2xl flex flex-col items-center justify-center p-8 text-center sticky top-4 min-h-[400px]"
+            <motion.div variants={m.fadeIn} {...m.states} className="h-full rounded-2xl flex flex-col items-center justify-center p-8 text-center sticky top-30 min-h-[400px]"
                 style={{
                     backgroundColor: `${colors.surfaceContainer}40`,
                     border: `1px solid ${colors.outline}10`,
@@ -181,7 +181,7 @@ export function ProjectPreview({
             )}
             </AnimatePresence>
 
-            <div className="rounded-2xl sticky top-4 flex flex-col max-h-[calc(100vh-2rem)] overflow-y-auto custom-scrollbar"
+            <div className="rounded-2xl sticky top-30 flex flex-col max-h-[calc(100vh-12rem)] overflow-y-auto custom-scrollbar"
                 style={{
                     backgroundColor: colors.surfaceContainer,
                     minHeight: "400px",
@@ -210,7 +210,7 @@ export function ProjectPreview({
 
                     <div className="absolute -bottom-8 left-6 w-20 h-20 rounded-2xl p-0.5 z-10"
                         style={{ backgroundColor: colors.surface }}>
-                        <div className="w-full h-full rounded-[14px] bg-cover bg-center overflow-hidden"
+                        <div className="w-full h-full rounded-sm bg-cover bg-center overflow-hidden"
                             style={{
                                 backgroundImage: project.icon_url ? `url('${project.icon_url}')` : undefined,
                                 backgroundColor: colors.surfaceContainerHighest

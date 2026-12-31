@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { playClick, toastSuccess, toastError } from "../../lib/sounds";
 import { Icons } from "../ui/Icons";
 import { InstanceDetail } from "./InstanceDetail";
+import { collapseToCard, expandCard } from "./ModPackTabs/expandCard";
 import { LiveLog } from "./LiveLog";
 import { Skeleton } from "../ui/Skeleton";
 import { SmartImage, SmartBackground } from "../ui/SmartImage";
@@ -68,38 +69,6 @@ const isCancellationError = (msg: unknown): boolean => {
 const Spinner = ({ className = "w-4 h-4" }: { className?: string }) => (
     <div className={`${className} border-2 border-current border-t-transparent rounded-full animate-spin`} />
 );
-
-type T = ReturnType<typeof useTranslation>["t"];
-
-/** "3 hours ago" style label for the hero's last-played line (same wording as Home). */
-function timeAgo(iso: string | undefined, t: T): string {
-    if (!iso) return "";
-    const ms = new Date(iso).getTime();
-    if (Number.isNaN(ms)) return "";
-    const mins = Math.floor((Date.now() - ms) / 60000);
-    if (mins < 1) return t("just_now");
-    if (mins < 60) return t("minutes_ago", { count: mins });
-    const hours = Math.floor(mins / 60);
-    if (hours < 24) return t("hours_ago", { count: hours });
-    return t("days_ago", { count: Math.floor(hours / 24) });
-}
-
-/** Hero artwork; falls back to the app banner if the image fails. A small icon used as art gets blurred. */
-function HeroArt({ src, blurred }: { src: string; blurred?: boolean }) {
-    const [failedSrc, setFailedSrc] = useState<string | null>(null);
-    const failed = src === failedSrc;
-    return (
-        <img
-            src={failed ? DEFAULT_MODPACK_BANNER : src}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            loading="eager"
-            onError={() => setFailedSrc(src)}
-            className={`h-full w-full object-cover ${blurred && !failed ? "scale-125 blur-2xl" : ""}`}
-        />
-    );
-}
 
 export function ModPack({
     colors,
@@ -195,8 +164,19 @@ export function ModPack({
         });
     };
 
-    const handleOpenInstanceDetail = (instance: any) => {
-        setSelectedInstance(instance);
+    const handleOpenInstanceDetail = (instance: GameInstance, card: HTMLElement) => {
+        const open = () => setSelectedInstance(instance);
+        if (m.reduced) open();
+        else void expandCard(card, instance.id, open);
+    };
+
+    const handleCloseInstanceDetail = (id: string) => {
+        const close = () => {
+            setSelectedInstance(null);
+            loadInstances();
+        };
+        if (m.reduced) close();
+        else collapseToCard(id, close);
     };
 
 
@@ -530,26 +510,9 @@ export function ModPack({
     const renderModPackSkeleton = (i: number) => (
         <div
             key={i}
-            className="rounded-2xl overflow-hidden p-4 animate-skeleton-wave"
-            style={{
-                backgroundColor: colors.surfaceContainer,
-                animationDelay: `${Math.min(i * 30, 150)}ms`,
-            }}
-        >
-            <div className="flex items-start gap-3 mb-3">
-                <div className="w-12 h-12 rounded-xl shrink-0" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-                <div className="flex-1 space-y-2">
-                    <div className="h-5 w-3/4 rounded" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-                    <div className="h-4 w-1/2 rounded" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-                </div>
-            </div>
-            <div className="h-4 w-1/3 rounded mb-4" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-            <div className="flex gap-2">
-                <div className="h-10 flex-1 rounded-lg" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-                <div className="h-10 w-10 rounded-lg" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-                <div className="h-10 w-10 rounded-lg" style={{ backgroundColor: colors.surfaceContainerHighest }} />
-            </div>
-        </div>
+            className="rounded-sm h-42 min-[1600px]:h-auto min-[1600px]:aspect-3/1 animate-skeleton-wave"
+            style={{ backgroundColor: colors.surfaceContainer, animationDelay: `${Math.min(i * 30, 150)}ms` }}
+        />
     );
 
     const handleSetBanner = async (instanceId: string) => {
@@ -559,24 +522,24 @@ export function ModPack({
         }
     };
 
-    // Shared card, same look as the Servers list tiles: full-bleed art, logo top-left,
-    // name bottom-left, actions docked in the bottom-right corner.
-    // Cards arrive with a short capped stagger (listItem, max ~180ms) and lift on hover.
-    const renderCardShell = ({ key, index, banner, onOpen, icon, name, meta, badge, actions, dimArt }: {
+    // Banner card: art fills it, icon + name sit bottom-left. Hover or keyboard focus slides up
+    // the facts line and the actions; `pinned` keeps them open while installing or running.
+    const renderCardShell = ({ key, index, banner, onOpen, icon, name, meta, badge, actions, dimArt, pinned }: {
         key: string;
         index: number;
         banner: string;
-        onOpen?: () => void;
+        onOpen?: (card: HTMLElement) => void;
         icon?: string;
         name: string;
         meta: React.ReactNode;
         badge?: React.ReactNode;
         actions: React.ReactNode;
         dimArt?: boolean;
+        pinned?: boolean;
     }) => (
         <motion.div
             key={key}
-            className="rounded-2xl"
+            data-card={key}
             variants={m.showcaseItem}
             custom={index}
             {...m.states}
@@ -585,46 +548,47 @@ export function ModPack({
         <SmartBackground
             trigger={refreshTrigger}
             src={banner}
-            onClick={onOpen}
-            className={`group relative overflow-hidden rounded-2xl h-48 transition-all duration-300 hover:shadow-lg ${onOpen ? "cursor-pointer" : ""}`}
+            onClick={onOpen && ((event) => onOpen(event.currentTarget))}
+            className={`group relative overflow-hidden rounded-sm h-42 min-[1600px]:h-auto min-[1600px]:aspect-3/1 ${onOpen ? "cursor-pointer" : ""}`}
             style={{ backgroundColor: colors.surfaceContainer }}
         >
             <div
+                data-card-art
                 className={`absolute inset-0 bg-cover bg-center transition-transform duration-500 group-hover:scale-105 ${dimArt ? "grayscale opacity-50" : ""}`}
                 style={{ backgroundImage: "inherit" }}
             />
-            <div className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent" />
-            <div className="absolute inset-x-0 top-0 h-28 bg-linear-to-b from-black/70 to-transparent" />
+            <div className="absolute inset-0 bg-linear-to-t from-black/85 via-black/35 to-transparent" />
 
-            {badge && <div className="absolute top-4 right-4 z-10">{badge}</div>}
+            {badge && <div className="absolute top-2 right-2 z-10">{badge}</div>}
 
-            {/* Icon + name top-left (no frame; drop shadow keeps transparent icons readable on any art). */}
-            <div className="absolute top-4 left-4 z-10 max-w-[62%] min-w-0 flex items-center gap-3">
-                <div className="w-12 h-12 shrink-0">
-                    {icon ? (
-                        <SmartImage trigger={refreshTrigger} src={icon} alt={name} className={`w-full h-full object-contain rounded-xl drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)] ${dimArt ? "grayscale opacity-60" : ""}`} />
-                    ) : (
-                        <div className="w-full h-full rounded-xl flex items-center justify-center bg-white/15 text-white backdrop-blur-md">
-                            <Icons.Box className="w-6 h-6" />
+            <div className="absolute inset-x-0 bottom-0 z-10 p-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div data-card-icon className="w-10 h-10 shrink-0">
+                        {icon ? (
+                            <SmartImage trigger={refreshTrigger} src={icon} alt="" className={`w-full h-full object-contain rounded-sm ${dimArt ? "grayscale opacity-60" : ""}`} />
+                        ) : (
+                            <div className="w-full h-full rounded-sm flex items-center justify-center bg-white/15 text-white backdrop-blur-md">
+                                <Icons.Box className="w-5 h-5" />
+                            </div>
+                        )}
+                    </div>
+                    <h3 className="font-bold text-xl text-white truncate leading-tight">{name}</h3>
+                </div>
+                <div data-card-actions className={`grid transition-[grid-template-rows,opacity] duration-200 ${pinned ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0 group-hover:grid-rows-[1fr] group-hover:opacity-100 group-has-focus-visible:grid-rows-[1fr] group-has-focus-visible:opacity-100"}`}>
+                    <div className="overflow-hidden">
+                        <p className="text-white/85 text-sm truncate pt-1 font-medium">{meta}</p>
+                        <div className="flex items-stretch gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
+                            {actions}
                         </div>
-                    )}
+                    </div>
                 </div>
-                <div className="min-w-0">
-                    <h3 className="font-black text-lg md:text-xl text-white truncate leading-tight drop-shadow-md">{name}</h3>
-                    <p className="text-white/70 text-sm truncate mt-1 font-semibold drop-shadow-sm">{meta}</p>
-                </div>
-            </div>
-
-            <div className="absolute bottom-0 right-0 z-10 flex items-stretch" onClick={(e) => e.stopPropagation()}>
-                {actions}
             </div>
         </SmartBackground>
         </motion.div>
     );
 
-    // Corner segments: dark glass icons after the primary action.
-    const iconButton = "h-12 w-12 flex items-center justify-center shrink-0 bg-black/55 text-white backdrop-blur-md border-l border-white/10 transition-colors hover:bg-black/75";
-    const iconButtonStyle = undefined;
+    const primaryButton = "h-10 flex-1 min-w-0 rounded-xs flex items-center justify-center gap-2 font-bold text-base transition-[filter,opacity] hover:brightness-105 disabled:opacity-50 disabled:pointer-events-none";
+    const iconButton = "h-10 w-10 rounded-xs flex items-center justify-center shrink-0 bg-black/55 text-white backdrop-blur-md transition-colors hover:bg-black/75";
 
     const renderPlayButton = (id: string, showStop: boolean, showSpinner: boolean, locked: boolean) => (
         <motion.button
@@ -632,14 +596,14 @@ export function ModPack({
             type="button"
             onClick={(e) => { e.stopPropagation(); playClick(); showStop ? handleStop(id) : handlePlay(id); }}
             disabled={locked}
-            className="h-12 px-6 rounded-tl-2xl flex items-center gap-2 font-extrabold text-sm transition-[filter,opacity] hover:brightness-110 disabled:opacity-50 disabled:pointer-events-none"
+            className={primaryButton}
             style={{ backgroundColor: showStop ? "#ef4444" : colors.secondary, color: showStop ? "#fff" : "#1a1a1a" }}
         >
             {locked ? (
                 <><Spinner />{t('installing')}</>
             ) : showStop ? (
                 <>
-                    {showSpinner ? <Spinner /> : <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z" /></svg>}
+                    {showSpinner ? <Spinner /> : <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z" /></svg>}
                     {t('stop')}
                 </>
             ) : (
@@ -662,7 +626,8 @@ export function ModPack({
             key: instance.id,
             index,
             banner: instance.banner || DEFAULT_MODPACK_BANNER,
-            onOpen: () => { playClick(); handleOpenInstanceDetail(instance); },
+            onOpen: (card) => { playClick(); handleOpenInstanceDetail(instance, card); },
+            pinned: showStop || isInstallingThisInstance,
             icon: instance.icon,
             name: instance.name,
             meta: (
@@ -674,14 +639,14 @@ export function ModPack({
             actions: (
                 <>
                     {renderPlayButton(instance.id, showStop, showSpinner, isInstallingThisInstance)}
-                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); handleOpenFolder(instance.id); }} className={iconButton} style={iconButtonStyle} title={t('open_folder')}>
-                        <Icons.Folder className="w-4.5 h-4.5" />
+                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); handleOpenFolder(instance.id); }} className={iconButton} title={t('open_folder')}>
+                        <Icons.Folder className="w-5 h-5" />
                     </motion.button>
-                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); setLogViewerInstanceId(instance.id); }} className={iconButton} style={iconButtonStyle} title={t('view_logs')}>
-                        <Icons.Terminal className="w-4.5 h-4.5" />
+                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); setLogViewerInstanceId(instance.id); }} className={iconButton} title={t('view_logs')}>
+                        <Icons.Terminal className="w-5 h-5" />
                     </motion.button>
-                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); setDeleteConfirmId(instance.id); }} className={`${iconButton} hover:text-red-500!`} style={iconButtonStyle} title={t('delete')}>
-                        <Icons.Trash className="w-4.5 h-4.5" />
+                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); setDeleteConfirmId(instance.id); }} className={`${iconButton} hover:text-red-500!`} title={t('delete')}>
+                        <Icons.Trash className="w-5 h-5" />
                     </motion.button>
                 </>
             ),
@@ -700,7 +665,8 @@ export function ModPack({
             key: serverInstance.id,
             index,
             banner: serverInstance.banner || server.bannerUrl || DEFAULT_MODPACK_BANNER,
-            onOpen: () => { playClick(); handleOpenInstanceDetail(serverInstance); },
+            onOpen: (card) => { playClick(); handleOpenInstanceDetail(serverInstance, card); },
+            pinned: showStop || isInstallingThisServerInstance,
             icon: serverInstance.icon,
             name: serverInstance.name,
             meta: <>{getLoaderLabel(serverInstance.loader)} {serverInstance.minecraftVersion}</>,
@@ -712,26 +678,26 @@ export function ModPack({
                     title={autoUpdateOn ? t('instance_auto_update_on') : t('instance_auto_update_off')}
                     role="switch"
                     aria-checked={autoUpdateOn}
-                    className={`h-8 pl-3 pr-1.5 rounded-full flex items-center gap-2 text-xs font-semibold backdrop-blur-md border transition-colors ${autoUpdateOn ? "text-white bg-black/45 border-white/15 hover:bg-black/60" : "text-white/60 bg-black/35 border-white/10 hover:bg-black/55"}`}
+                    className={`h-7 pl-3 pr-1 rounded-md flex items-center gap-2 text-sm font-semibold backdrop-blur-md border transition-colors ${autoUpdateOn ? "text-white bg-black/45 border-white/15 hover:bg-black/60" : "text-white/60 bg-black/35 border-white/10 hover:bg-black/55"}`}
                 >
                     {t('auto_update')}
                     {/* Mini switch: shows the state at a glance, the whole pill toggles it. */}
-                    <span className={`relative w-8 h-5 rounded-full transition-colors duration-200 ${autoUpdateOn ? "bg-green-500" : "bg-white/20"}`}>
-                        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200 ${autoUpdateOn ? "translate-x-3" : ""}`} />
+                    <span className={`relative w-8 h-5 rounded transition-colors duration-200 ${autoUpdateOn ? "bg-green-500" : "bg-white/20"}`}>
+                        <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-xs bg-white transition-transform duration-200 ${autoUpdateOn ? "translate-x-3" : ""}`} />
                     </span>
                 </motion.button>
             ),
             actions: (
                 <>
                     {renderPlayButton(serverInstance.id, showStop, showSpinner, isInstallingThisServerInstance)}
-                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); handleOpenFolder(serverInstance.id); }} className={iconButton} style={iconButtonStyle} title={t('open_folder')}>
-                        <Icons.Folder className="w-4.5 h-4.5" />
+                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); handleOpenFolder(serverInstance.id); }} className={iconButton} title={t('open_folder')}>
+                        <Icons.Folder className="w-5 h-5" />
                     </motion.button>
-                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); setLogViewerInstanceId(serverInstance.id); }} className={iconButton} style={iconButtonStyle} title={t('view_logs')}>
-                        <Icons.Terminal className="w-4.5 h-4.5" />
+                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); setLogViewerInstanceId(serverInstance.id); }} className={iconButton} title={t('view_logs')}>
+                        <Icons.Terminal className="w-5 h-5" />
                     </motion.button>
-                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); handleRepair?.(serverInstance.id); }} className={iconButton} style={iconButtonStyle} title={t('repair_files')}>
-                        <Icons.Wrench className="w-4.5 h-4.5" />
+                    <motion.button {...cornerTap} type="button" onClick={(e) => { e.stopPropagation(); playClick(); handleRepair?.(serverInstance.id); }} className={iconButton} title={t('repair_files')}>
+                        <Icons.Wrench className="w-5 h-5" />
                     </motion.button>
                 </>
             ),
@@ -750,13 +716,14 @@ export function ModPack({
             name: server.name,
             meta: t('not_installed'),
             dimArt: true,
+            pinned: isInstallingThisServerCard,
             actions: (
                 <motion.button
                     {...cornerTap}
                     type="button"
                     onClick={() => { playClick(); handleInstallServerInstance(server.storagePath || server.id); }}
                     disabled={disableServerInstallAction}
-                    className="h-12 px-6 rounded-tl-2xl flex items-center gap-2 font-extrabold text-sm transition-[filter,opacity] hover:brightness-110 disabled:opacity-50 disabled:pointer-events-none"
+                    className={primaryButton}
                     style={{ backgroundColor: colors.secondary, color: "#1a1a1a" }}
                 >
                     {isInstallingThisServerCard ? <Spinner /> : <Icons.Download className="w-4.5 h-4.5" />}
@@ -780,201 +747,6 @@ export function ModPack({
         return byCloudId;
     }, [instances]);
 
-    // "Continue playing" hero: the most recently played instance, else the first one.
-    const heroInstance = useMemo<GameInstance | null>(() => {
-        let best: GameInstance | null = null;
-        let bestMs = -Infinity;
-        for (const instance of instances) {
-            const ms = instance.lastPlayedAt ? new Date(instance.lastPlayedAt).getTime() : NaN;
-            if (!Number.isNaN(ms) && ms > bestMs) {
-                best = instance;
-                bestMs = ms;
-            }
-        }
-        return best ?? instances[0] ?? null;
-    }, [instances]);
-    const isListView = !selectedInstance;
-    // First load draws a hero placeholder so the controls don't jump when data lands.
-    const heroArea = !!heroInstance || isLoading;
-
-    // Page draws under the title bar; bar text turns white while the hero art is under it.
-    // The detail view uses the normal padded layout, so step aside while it is open.
-    const setImmersive = useUiStore((state) => state.setImmersive);
-    const setFullBleed = useUiStore((state) => state.setFullBleed);
-    const listRootRef = useRef<HTMLDivElement>(null);
-    const heroRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!isListView || !isActive) return;
-        setFullBleed(true);
-        return () => setFullBleed(false);
-    }, [isListView, isActive, setFullBleed]);
-    useEffect(() => {
-        if (!isListView || !isActive) return;
-        const scroller = listRootRef.current?.closest("main") ?? null;
-        const update = () => {
-            const hero = heroRef.current;
-            setImmersive(!!hero && !!scroller && scroller.scrollTop < hero.offsetHeight - 48);
-        };
-        update();
-        scroller?.addEventListener("scroll", update, { passive: true });
-        return () => {
-            scroller?.removeEventListener("scroll", update);
-            setImmersive(false);
-        };
-    }, [isListView, isActive, heroArea, setImmersive]);
-
-    // Round dark-glass buttons beside the hero's Play pill.
-    const heroGlassButton = "flex h-12 w-12 items-center justify-center rounded-full bg-black/50 text-white shadow-xl backdrop-blur-xl transition-colors hover:bg-black/70";
-
-    const renderHero = (instance: GameInstance) => {
-        const server = instance.cloudId ? joinedServers.find((s) => s.id === instance.cloudId) : undefined;
-        const icon = instance.icon || server?.iconUrl;
-        const artFromIcon = !instance.banner && !server?.bannerUrl && !!icon;
-        const art = instance.banner || server?.bannerUrl || icon || DEFAULT_MODPACK_BANNER;
-        const isLaunching = launchingId === instance.id;
-        const isPlaying = playingInstances.has(instance.id);
-        const locked = isInstanceInstallLocked(instance, installLockState);
-        const showSpinner = shouldShowLaunchSpinner(isLaunching, isPlaying);
-        const showStop = shouldShowStopButton(isLaunching, isPlaying);
-        const lastPlayed = timeAgo(instance.lastPlayedAt, t);
-        const openDetail = () => { playClick(); handleOpenInstanceDetail(instance); };
-
-        return (
-            <section className="relative h-[clamp(22rem,52vh,32rem)] overflow-hidden bg-black">
-                {/* Art crossfades when the featured instance changes. */}
-                <AnimatePresence>
-                    <motion.div
-                        key={`${instance.id}:${art}`}
-                        variants={m.showcaseArt}
-                        {...m.states}
-                        className="absolute inset-0"
-                    >
-                        <HeroArt src={art} blurred={artFromIcon} />
-                    </motion.div>
-                </AnimatePresence>
-
-                {/* Shades: title bar + top controls, text side, and the fade into the page. */}
-                <div className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-linear-to-b from-black/60 to-transparent" />
-                <div className="pointer-events-none absolute inset-y-0 left-0 w-[65%] bg-linear-to-r from-black/70 via-black/30 to-transparent" />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/85 via-black/35 to-transparent" />
-
-                <AnimatePresence mode="wait">
-                    <motion.div
-                        key={instance.id}
-                        variants={m.showcaseStagger(0.09, 0.15)}
-                        {...m.states}
-                        className="pointer-events-none absolute inset-x-0 bottom-8 flex items-end justify-between gap-8 px-6"
-                    >
-                        {/* Bottom-left: label, icon + name, facts line. */}
-                        <div className="min-w-0 flex-1">
-                            <motion.div
-                                variants={m.showcaseUp}
-                                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/15 px-3 text-xs font-semibold text-white backdrop-blur-md"
-                            >
-                                <Icons.History className="h-3.5 w-3.5" />
-                                {t('library_continue_playing')}
-                            </motion.div>
-                            <motion.button
-                                type="button"
-                                variants={m.showcaseUp}
-                                onClick={openDetail}
-                                className="pointer-events-auto mt-3 flex max-w-full items-center gap-4 text-left"
-                                title={instance.name}
-                            >
-                                <div className="h-16 w-16 shrink-0">
-                                    {icon ? (
-                                        <img src={icon} alt="" draggable={false} className="h-full w-full object-contain drop-shadow-[0_2px_10px_rgba(0,0,0,0.6)]" />
-                                    ) : (
-                                        <span className="flex h-full w-full items-center justify-center text-white">
-                                            <Icons.Box className="h-10 w-10" />
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="min-w-0">
-                                    <h2 className="line-clamp-2 text-balance font-display text-3xl leading-[1.1] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] xl:text-4xl">
-                                        {instance.name}
-                                    </h2>
-                                    <div className="mt-1.5 flex min-w-0 items-center gap-x-2 text-sm font-medium text-white/70">
-                                        <span className="truncate">{getLoaderLabel(instance.loader)} {instance.minecraftVersion}</span>
-                                        {lastPlayed && (
-                                            <span className="truncate">• {t('home_last_played')} {lastPlayed}</span>
-                                        )}
-                                        {instance.totalPlayTime > 0 && (
-                                            <span className="flex shrink-0 items-center gap-1">
-                                                • <Icons.Clock className="h-3.5 w-3.5" />
-                                                {formatPlayTime(instance.totalPlayTime, { minutes: t('minutes_unit'), hours: t('hours_unit') })}
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                            </motion.button>
-                        </div>
-
-                        {/* Bottom-right: folder, logs, settings, then the Play pill. */}
-                        <motion.div variants={m.showcaseUp} className="pointer-events-auto flex shrink-0 items-center gap-2.5">
-                            <motion.button {...m.pressable} type="button" onClick={() => { playClick(); handleOpenFolder(instance.id); }} className={heroGlassButton} title={t('open_folder')} aria-label={t('open_folder')}>
-                                <Icons.Folder className="h-5 w-5" />
-                            </motion.button>
-                            <motion.button {...m.pressable} type="button" onClick={() => { playClick(); setLogViewerInstanceId(instance.id); }} className={heroGlassButton} title={t('view_logs')} aria-label={t('view_logs')}>
-                                <Icons.Terminal className="h-5 w-5" />
-                            </motion.button>
-                            <motion.button {...m.pressable} type="button" onClick={openDetail} className={heroGlassButton} title={t('settings')} aria-label={t('settings')}>
-                                <Icons.Settings className="h-5 w-5" />
-                            </motion.button>
-                            <motion.button
-                                {...m.hoverScale}
-                                type="button"
-                                onClick={() => { playClick(); showStop ? handleStop(instance.id) : handlePlay(instance.id); }}
-                                disabled={locked}
-                                className="flex h-12 items-center gap-2.5 rounded-full px-8 text-base font-bold shadow-xl transition-[filter,opacity] hover:brightness-105 disabled:pointer-events-none disabled:opacity-50"
-                                style={showStop ? { backgroundColor: colors.error || "#ef4444", color: "#fff" } : { backgroundColor: colors.secondary, color: "#111" }}
-                            >
-                                {locked ? (
-                                    <><Spinner className="h-5 w-5" />{t('installing')}</>
-                                ) : showStop ? (
-                                    <>
-                                        {showSpinner ? <Spinner className="h-5 w-5" /> : <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z" /></svg>}
-                                        {t('stop')}
-                                    </>
-                                ) : (
-                                    <>
-                                        <Icons.Play className="h-5 w-5 fill-current" />
-                                        {t('play')}
-                                    </>
-                                )}
-                            </motion.button>
-                        </motion.div>
-                    </motion.div>
-                </AnimatePresence>
-            </section>
-        );
-    };
-
-    // Same footprint as the hero, dark like the art so the title bar and controls don't flip.
-    const renderHeroSkeleton = () => {
-        const block = "bg-white/8";
-        return (
-            <section className="relative h-[clamp(22rem,52vh,32rem)] overflow-hidden bg-[#141416] animate-skeleton-wave">
-                <div className="absolute bottom-8 left-6 flex flex-col gap-3">
-                    <div className={`h-7 w-28 rounded-full ${block}`} />
-                    <div className="flex items-center gap-4">
-                        <div className={`h-16 w-16 rounded-2xl ${block}`} />
-                        <div className="flex flex-col gap-2.5">
-                            <div className={`h-9 w-64 rounded-lg ${block}`} />
-                            <div className={`h-4 w-40 rounded-md ${block}`} />
-                        </div>
-                    </div>
-                </div>
-                <div className="absolute bottom-8 right-6 flex items-center gap-2.5">
-                    {Array.from({ length: 3 }).map((_, i) => (
-                        <div key={i} className={`h-12 w-12 rounded-full ${block}`} />
-                    ))}
-                    <div className={`h-12 w-36 rounded-full ${block}`} />
-                </div>
-            </section>
-        );
-    };
-
     return (
         <>
             <LiveLog
@@ -989,10 +761,7 @@ export function ModPack({
                     instance={selectedInstance}
                     colors={colors}
                     config={config}
-                    onBack={() => {
-                        setSelectedInstance(null);
-                        loadInstances();
-                    }}
+                    onBack={() => handleCloseInstanceDetail(selectedInstance.id)}
                     onPlay={handlePlay}
                     onStop={() => handleStop(selectedInstance.id)}
                     onOpenFolder={handleOpenFolder}
@@ -1011,34 +780,17 @@ export function ModPack({
                 />
             ) : (
                 // Bleeds past <main>'s padding so the hero art runs edge to edge under the title bar.
-                <div ref={listRootRef} className="-mx-6 -mt-3 relative">
-                    {/* Hero (or its loading placeholder) with the page controls floating top-right;
-                        with no instances at all, just the plain header. */}
-                    <div ref={heroArea ? heroRef : null} className={heroArea ? "relative" : "px-6 pt-13"}>
-                    {heroArea && (heroInstance ? renderHero(heroInstance) : renderHeroSkeleton())}
+                <div data-library className="relative">
                     <motion.div
-                        className={`flex items-center justify-between flex-wrap gap-4 ${heroArea ? "pointer-events-none absolute inset-x-0 top-0 z-30 px-6 pt-14" : ""}`}
+                        className="flex items-center justify-between flex-wrap gap-4"
                         variants={m.showcaseStagger(0.09, 0.05)}
                         initial="hidden" animate="show"
                     >
                         <div className="min-w-0">
-                            <motion.h2
-                                variants={m.showcaseUp}
-                                className={heroArea ? "font-display text-xl text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" : "font-display text-2xl mb-1"}
-                                style={heroArea ? undefined : { color: colors.onSurface }}
-                            >
+                            <motion.h2 variants={m.showcaseUp} className="font-display text-3xl" style={{ color: colors.onSurface }}>
                                 {t('library')}
                             </motion.h2>
-                            {heroArea ? (
-                                <motion.div variants={m.showcaseUp} className="mt-0.5 min-h-5 truncate text-sm font-medium text-white/75 drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]">
-                                    {[
-                                        !isLoading ? t('library_stat_packs', { count: myModPacks.length }) : null,
-                                        !loadingServers && joinedServers.length > 0 ? t('library_stat_server_packs', { count: joinedServers.length }) : null,
-                                    ].filter(Boolean).join(" • ")}
-                                </motion.div>
-                            ) : (
-                                <motion.p variants={m.showcaseUp} className="text-sm" style={{ color: colors.onSurfaceVariant }}>{t('modpacks_subtitle')}</motion.p>
-                            )}
+                            <motion.p variants={m.showcaseUp} className="text-sm" style={{ color: colors.onSurfaceVariant }}>{t('modpacks_subtitle')}</motion.p>
                         </div>
                         <motion.button
                             variants={m.showcaseUp}
@@ -1047,7 +799,7 @@ export function ModPack({
                             ref={createButtonRef}
                             onClick={() => { playClick(); setShowCreateMenu(v => !v); }}
                             disabled={isInstalling}
-                            className={`pointer-events-auto h-11 flex items-center gap-2 px-5 rounded-xl text-sm font-bold ${heroArea ? "shadow-lg" : ""} transition-[filter,opacity] hover:brightness-105 disabled:opacity-50`}
+                            className="h-10 flex items-center gap-2 px-5 rounded-xs text-sm font-bold transition-[filter,opacity] hover:brightness-105 disabled:opacity-50"
                             style={{ backgroundColor: colors.secondary, color: "#111" }}
                         >
                             <Icons.Add className="w-5 h-5" />
@@ -1118,13 +870,12 @@ export function ModPack({
                         </AnimatePresence>
                         </Portal>
                     </motion.div>
-                    </div>
 
-                    <div className="space-y-6 px-6 pt-6">
+                    <div className="space-y-6 pt-6">
                     <div>
                         <h3 className="text-lg font-bold mb-3 flex items-center gap-2" style={{ color: colors.onSurface }}>{t('my_mod_packs')}{!isLoading && <span className="text-sm font-semibold px-2 rounded-md" style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurfaceVariant }}>{myModPacks.length}</span>}</h3>
                         {isLoading ? (
-                            <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+                            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                                 {Array.from({ length: 9 }).map((_, i) => renderModPackSkeleton(i))}
                             </div>
                         ) : myModPacks.length === 0 ? (
@@ -1139,7 +890,7 @@ export function ModPack({
                                 <p className="text-sm" style={{ color: colors.onSurfaceVariant }}>{t('create_mod_pack_first')}</p>
                             </motion.div>
                         ) : (
-                            <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+                            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                                 {myModPacks.map((instance, i) => renderMyModPackCard(instance, i))}
                             </div>
                         )}
@@ -1149,12 +900,12 @@ export function ModPack({
                         <h3 className="text-lg font-bold mb-3 flex items-center gap-2" style={{ color: colors.onSurface }}>{t('server_mod_packs')}{!loadingServers && <span className="text-sm font-semibold px-2 rounded-md" style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurfaceVariant }}>{joinedServers.length}</span>}</h3>
 
                         {loadingServers ? (
-                            <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
-                                <Skeleton className="h-48 rounded-2xl" colors={colors} />
-                                <Skeleton className="h-48 rounded-2xl" colors={colors} />
+                            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                                <Skeleton className="h-42 min-[1600px]:h-auto min-[1600px]:aspect-3/1 rounded-sm" colors={colors} />
+                                <Skeleton className="h-42 min-[1600px]:h-auto min-[1600px]:aspect-3/1 rounded-sm" colors={colors} />
                             </div>
                         ) : joinedServers.length > 0 ? (
-                            <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
+                            <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                                 {joinedServers.map((server, i) => {
                                     const serverInstance = serverInstancesByCloudId.get(server.id);
                                     return serverInstance

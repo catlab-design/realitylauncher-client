@@ -12,6 +12,10 @@ interface SkinPreview3DProps {
     animationType?: SkinAnimationType;
     /** Build a 3D room around the player (theme-aware). */
     room?: { dark: boolean; accent: string } | null;
+    /** Fixed camera zoom; by default it follows the height. */
+    zoom?: number;
+    /** Mouse wheel zoom; off where the wheel should keep scrolling the page. */
+    allowZoom?: boolean;
 }
 
 export type SkinAnimationType =
@@ -71,6 +75,29 @@ const FALLBACK_ROTATION = 0;
 let skinViewerModulePromise: Promise<any> | null = null;
 let fallbackSkinDataUrl: string | null = null;
 
+/**
+ * Skins whose content cannot change under the same URL (picked files and Mojang textures), kept
+ * for the session. Rust also keeps Mojang textures on disk. Other hosts are always re-fetched.
+ */
+const loadedSkins = new Map<string, HTMLImageElement>();
+const MOJANG_TEXTURE = "https://textures.minecraft.net/texture/";
+
+async function loadSkinImage(source: string): Promise<HTMLImageElement> {
+    const mojang = source.startsWith(MOJANG_TEXTURE);
+    // Outside the app, or if Rust cannot fetch it, the webview loads the URL itself.
+    const src = mojang ? (await window.api?.skinImage?.(source).catch(() => null)) || source : source;
+    return new Promise((resolve, reject) => {
+        const image = new Image();
+        image.crossOrigin = "anonymous";
+        image.onload = () => {
+            if (mojang || source.startsWith("data:")) loadedSkins.set(source, image);
+            resolve(image);
+        };
+        image.onerror = () => reject(new Error("Could not load skin image"));
+        image.src = src;
+    });
+}
+
 function loadSkinViewerModule() {
     if (!skinViewerModulePromise) {
         skinViewerModulePromise = import("skinview3d");
@@ -125,6 +152,8 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
     onSkinLoadStateChange,
     animationType = "idle",
     room = null,
+    zoom,
+    allowZoom = true,
 }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -145,7 +174,7 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
     }, [onResetRotation]);
 
     
-    const calcZoom = (h: number) => Math.min(0.95, Math.max(0.45, h / 620));
+    const calcZoom = (h: number) => zoom ?? Math.min(0.95, Math.max(0.45, h / 620));
 
     useEffect(() => {
         let cancelled = false;
@@ -172,7 +201,7 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
                     background: backgroundColor === "transparent" ? undefined : backgroundColor,
                 });
 
-                viewer.controls.enableZoom = true;
+                viewer.controls.enableZoom = allowZoom;
                 viewer.controls.enablePan = false;
                 viewer.autoRotate = false;
                 viewerRef.current = viewer;
@@ -297,34 +326,39 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
             return;
         }
 
-        
+        // The image is loaded here and applied only if still wanted: viewer.loadSkin(url) lets an
+        // older request finish last and put the wrong arm width back.
+        let stale = false;
+        const model = variant === "slim" ? "slim" : "default";
+        const apply = (image: HTMLImageElement) => {
+            if (stale) return;
+            viewer.loadSkin(image, { model });
+            viewer.playerObject.visible = true;
+            onSkinLoadStateChange?.(false);
+        };
+        const fail = (error: unknown) => {
+            if (stale) return;
+            console.error("Failed to load skin preview", error);
+            viewer.playerObject.visible = true;
+            onSkinLoadStateChange?.(false);
+        };
+
+        const cached = loadedSkins.get(source);
+        if (cached) {
+            apply(cached);
+            return;
+        }
+
         viewer.playerObject.visible = false;
         onSkinLoadStateChange?.(true);
-        viewer
-            .loadSkin(source, {
-                model: variant === "slim" ? "slim" : "default",
+        loadSkinImage(source)
+            .then(apply)
+            .catch((error) => {
+                if (fallbackSkin && source !== fallbackSkin) return loadSkinImage(fallbackSkin).then(apply);
+                throw error;
             })
-            .then(() => {
-                viewer.playerObject.visible = true;
-                onSkinLoadStateChange?.(false);
-            })
-            .catch((error: unknown) => {
-                console.error("Failed to load skin preview", error);
-                if (fallbackSkin && source !== fallbackSkin) {
-                    void viewer
-                        .loadSkin(fallbackSkin, {
-                            model: variant === "slim" ? "slim" : "default",
-                        })
-                        .finally(() => {
-                            viewer.playerObject.visible = true;
-                            onSkinLoadStateChange?.(false);
-                        });
-                    return;
-                }
-
-                viewer.playerObject.visible = true;
-                onSkinLoadStateChange?.(false);
-            });
+            .catch(fail);
+        return () => { stale = true; };
     }, [skinUrl, variant, viewerReady, onSkinLoadStateChange]);
 
     return (

@@ -1,3 +1,4 @@
+import { tint } from "../../../lib/utils";
 import { useState, useEffect } from "react";
 import { useTabActive } from "../../../lib/tabKeepAlive";
 import { AnimatePresence, motion } from "framer-motion";
@@ -636,7 +637,7 @@ export function ProjectDetailPage({
                                     <div className="flex items-center gap-2.5 h-10 px-3.5 rounded-xl flex-1 min-w-50 transition-all focus-within:ring-2"
                                         style={{
                                             backgroundColor: colors.surfaceContainerHighest,
-                                            '--tw-ring-color': `${accentColor}60`
+                                            '--tw-ring-color': `${tint(accentColor, "60")}`
                                         } as any}>
                                         <i className="fa-solid fa-search text-sm" style={{ color: colors.onSurfaceVariant }} />
                                         <input

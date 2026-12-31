@@ -27,36 +27,22 @@ import {
     ConfirmInstallDialog,
     normalizeModrinthFull,
     normalizeCurseforgeFull,
-    normalizeModrinthSearchHit,
-    normalizeCurseforgeSearchHit,
 } from "./ExploreTabs";
+import { PROJECT_TABS } from "./ExploreTabs/constants";
+import { SEARCH_FRESH_MS, cachedSearch, fetchSearch, prefetchSearches, type SearchPage, type SearchParams } from "./ExploreTabs/searchCache";
 
 // ---------------------------------------------------------------------------
-// Cache: search pages and full project details, kept for the app session so
-// going back to this tab, paging back, or re-selecting a project is instant.
+// Full project details, kept for the app session so re-selecting a project is
+// instant. Search pages have their own cache in ExploreTabs/searchCache.ts.
 // ---------------------------------------------------------------------------
 
-/** A cached page shows instantly; it is refetched in the background once older than this. */
-const SEARCH_FRESH_MS = 2 * 60 * 1000;
-/** Older than this, a cached page is ignored and loaded normally. */
-const SEARCH_MAX_AGE_MS = 30 * 60 * 1000;
-const SEARCH_CACHE_LIMIT = 60;
+/** Filter and sort changes in quick succession become one search. */
+const FILTER_DEBOUNCE_MS = 200;
 
-type SearchCacheEntry = { results: ModrinthProject[]; totalHits: number; at: number };
-const searchCache = new Map<string, SearchCacheEntry>();
-let lastSearchKey: string | null = null;
+const FILTER_KEYS = ["mcVersionFilters", "loaderFilters", "categoryFilters", "environmentFilters"] as const;
+
+let lastSearch: SearchPage | null = null;
 const projectDetailCache = new Map<string, ModrinthProject>();
-
-function rememberSearch(key: string, entry: SearchCacheEntry) {
-    searchCache.delete(key);
-    searchCache.set(key, entry);
-    while (searchCache.size > SEARCH_CACHE_LIMIT) {
-        const oldest = searchCache.keys().next().value;
-        if (oldest === undefined) break;
-        searchCache.delete(oldest);
-    }
-    lastSearchKey = key;
-}
 
 export function Explore({ colors, config }: ExploreProps) {
     const { t } = useTranslation(config?.language);
@@ -76,11 +62,13 @@ export function Explore({ colors, config }: ExploreProps) {
     const [contentSource, setContentSource] = useState<ContentSource>(CONTENT_SOURCES.MODRINTH);
     const [projectType, setProjectType] = useState<ProjectType>("modpack");
     const [searchQuery, setSearchQuery] = useState("");
-    const [results, setResults] = useState<ModrinthProject[]>(() => (lastSearchKey && searchCache.get(lastSearchKey)?.results) || []);
+    const [results, setResults] = useState<ModrinthProject[]>(() => lastSearch?.results ?? []);
     const [isLoading, setIsLoading] = useState(false);
+    /** Another page of the same list is on its way; the current one stays until it is here. */
+    const [isPaging, setIsPaging] = useState(false);
     const [sortBy, setSortBy] = useState("relevance");
     const [page, setPage] = useState(1);
-    const [totalHits, setTotalHits] = useState(() => (lastSearchKey && searchCache.get(lastSearchKey)?.totalHits) || 0);
+    const [totalHits, setTotalHits] = useState(() => lastSearch?.totalHits ?? 0);
     const [viewCount, setViewCount] = useState(20);
 
     const totalPages = Math.max(1, Math.ceil((totalHits || results.length) / viewCount));
@@ -126,20 +114,8 @@ export function Explore({ colors, config }: ExploreProps) {
     
     const searchTokenRef = useRef(0);
     
-    const lastFetchedParamsRef = useRef<{
-        query: string;
-        page: number;
-        projectType: string;
-        sortBy: string;
-        viewCount: number;
-        contentSource: string;
-        mcVersionFilters: string[];
-        loaderFilters: string[];
-        categoryFilters: string[];
-        environmentFilters: string[];
-    } | null>(null);
-    
-    
+    const lastFetchedParamsRef = useRef<SearchParams | null>(null);
+
     const fetchTokenRef = useRef(0);
     
     const activePreviewIdRef = useRef<string | null>(null);
@@ -181,9 +157,17 @@ export function Explore({ colors, config }: ExploreProps) {
             return;
         }
         if (filterDebounceRef.current) clearTimeout(filterDebounceRef.current);
+        // Only filters are changed several at a time; paging and tabs answer at once.
+        const params = searchParams();
+        const last = lastFetchedParamsRef.current;
+        const filtersChanged = !last || FILTER_KEYS.some((key) => JSON.stringify(last[key]) !== JSON.stringify(params[key]));
+        if (!filtersChanged || cachedSearch(params)) {
+            loadProjects();
+            return;
+        }
         filterDebounceRef.current = setTimeout(() => {
             loadProjects();
-        }, 350);
+        }, FILTER_DEBOUNCE_MS);
         return () => {
             if (filterDebounceRef.current) clearTimeout(filterDebounceRef.current);
         };
@@ -267,141 +251,72 @@ export function Explore({ colors, config }: ExploreProps) {
         }
     };
 
+    const searchParams = (query = searchQuery, activePage = page): SearchParams => ({
+        query,
+        page: activePage,
+        projectType,
+        sortBy,
+        viewCount,
+        contentSource,
+        mcVersionFilters,
+        loaderFilters,
+        categoryFilters,
+        environmentFilters,
+    });
+
+    const showSearch = (found: SearchPage) => {
+        lastSearch = found;
+        setResults(found.results);
+        setTotalHits(found.totalHits);
+        setIsLoading(false);
+        setIsPaging(false);
+    };
+
     const loadProjects = async (query?: string, overridePage?: number, force = false) => {
-        const activeQuery = query !== undefined ? query : searchQuery;
-        const activePage = overridePage !== undefined ? overridePage : page;
-
-        const params = {
-            query: activeQuery,
-            page: activePage,
-            projectType,
-            sortBy,
-            viewCount,
-            contentSource,
-            mcVersionFilters,
-            loaderFilters,
-            categoryFilters,
-            environmentFilters
-        };
-
-        if (
-            !force &&
-            lastFetchedParamsRef.current &&
-            lastFetchedParamsRef.current.query === params.query &&
-            lastFetchedParamsRef.current.page === params.page &&
-            lastFetchedParamsRef.current.projectType === params.projectType &&
-            lastFetchedParamsRef.current.sortBy === params.sortBy &&
-            lastFetchedParamsRef.current.viewCount === params.viewCount &&
-            lastFetchedParamsRef.current.contentSource === params.contentSource &&
-            JSON.stringify(lastFetchedParamsRef.current.mcVersionFilters) === JSON.stringify(params.mcVersionFilters) &&
-            JSON.stringify(lastFetchedParamsRef.current.loaderFilters) === JSON.stringify(params.loaderFilters) &&
-            JSON.stringify(lastFetchedParamsRef.current.categoryFilters) === JSON.stringify(params.categoryFilters) &&
-            JSON.stringify(lastFetchedParamsRef.current.environmentFilters) === JSON.stringify(params.environmentFilters)
-        ) {
-            return;
-        }
-
+        const params = searchParams(query, overridePage);
+        const last = lastFetchedParamsRef.current;
+        if (!force && last && JSON.stringify(last) === JSON.stringify(params)) return;
         lastFetchedParamsRef.current = params;
 
-        const cacheKey = JSON.stringify(params);
-        const cached = searchCache.get(cacheKey);
-        const cacheAge = cached ? Date.now() - cached.at : Infinity;
-        if (cached && cacheAge < SEARCH_MAX_AGE_MS) {
-            searchTokenRef.current++; // drop any slower in-flight request
-            setResults(cached.results);
-            setTotalHits(cached.totalHits);
-            setIsLoading(false);
-            lastSearchKey = cacheKey;
-            if (cacheAge < SEARCH_FRESH_MS) return;
+        const myToken = ++searchTokenRef.current; // drops any slower in-flight request
+        const cached = cachedSearch(params);
+        if (cached) {
+            showSearch(cached);
+            if (Date.now() - cached.at < SEARCH_FRESH_MS) return;
+        } else if (last && !isLoading && JSON.stringify({ ...last, page: params.page }) === JSON.stringify(params)) {
+            setIsPaging(true);
+        } else {
+            setIsLoading(true);
         }
 
-        const myToken = ++searchTokenRef.current;
-        // A stale cached page stays on screen while it refreshes; only a miss shows the skeleton.
-        if (!(cached && cacheAge < SEARCH_MAX_AGE_MS)) setIsLoading(true);
         try {
-            if (contentSource === CONTENT_SOURCES.MODRINTH) {
-                
-                
-                const extraFacets: string[][] = [];
-                if (categoryFilters.length) extraFacets.push(categoryFilters.map(c => `categories:${c}`));
-                if (loaderFilters.length) extraFacets.push(loaderFilters.map(l => `categories:${l}`));
-                if (mcVersionFilters.length) extraFacets.push(mcVersionFilters.map(v => `versions:${v}`));
-                if (environmentFilters.includes("client")) {
-                    extraFacets.push(["client_side:required", "client_side:optional"]);
-                }
-                if (environmentFilters.includes("server")) {
-                    extraFacets.push(["server_side:required", "server_side:optional"]);
-                }
-
-                const result = await window.api?.modrinthSearch?.({
-                    query: activeQuery,
-                    projectType: projectType,
-                    sortBy: sortBy,
-                    limit: viewCount,
-                    offset: (activePage - 1) * viewCount,
-                    // gameVersion/loader on the helper are AND-only single values โ€” leave them
-                    // empty when we have selections; the full OR list goes through `facets`.
-                facets: extraFacets.length > 0 ? JSON.stringify(extraFacets) : undefined,
-                });
-
-                if (searchTokenRef.current !== myToken) return;
-
-                if (result?.hits) {
-                    const normalized: ModrinthProject[] = result.hits.map((mr: any) =>
-                        normalizeModrinthSearchHit(mr, t('unknown'))
-                    );
-                    setResults(normalized);
-                    // Modrinth sometimes returns 'total_hits' (snake_case) or 'totalHits' depending on the source
-                    const hits = result.total_hits ?? result.totalHits ?? 0;
-                    setTotalHits(hits);
-                    rememberSearch(cacheKey, { results: normalized, totalHits: hits, at: Date.now() });
-                }
-            } else {
-                const modLoaderMapping: Record<string, number> = {
-                    'forge': 1,
-                    'fabric': 4,
-                    'quilt': 5,
-                    'neoforge': 6
-                };
-
-                // CurseForge search only supports a single gameVersion + single modLoaderType, so
-                // we take the first selection from each array. The user keeps the multi-select UX;
-                // we just degrade quietly on the CF side.
-                const cfLoader = loaderFilters[0];
-                const cfVersion = mcVersionFilters[0];
-                const result = await window.api?.curseforgeSearch?.({
-                    query: activeQuery,
-                    projectType: projectType,
-                    sortBy: sortBy,
-                    pageSize: viewCount,
-                    index: (activePage - 1) * viewCount,
-                    gameVersion: cfVersion || undefined,
-                    modLoaderType: cfLoader ? modLoaderMapping[cfLoader.toLowerCase()] : undefined,
-                });
-
-                if (searchTokenRef.current !== myToken) return;
-
-                if (result?.data) {
-                    const normalized: ModrinthProject[] = result.data.map((cf: any) =>
-                        normalizeCurseforgeSearchHit(cf, t('unknown'))
-                    );
-                    setResults(normalized);
-                    const hits = result.pagination?.totalCount || 0;
-                    setTotalHits(hits);
-                    rememberSearch(cacheKey, { results: normalized, totalHits: hits, at: Date.now() });
-                }
-            }
+            const found = await fetchSearch(params, t('unknown'));
+            if (searchTokenRef.current === myToken && found) showSearch(found);
         } catch (error) {
-            // Only show error for the latest request โ€” stale requests fail silently.
+            // Only the latest request reports an error.
             if (searchTokenRef.current !== myToken) return;
             console.error("[Explore] Load failed:", error);
             toast.error(t('load_data_failed'));
         } finally {
             if (searchTokenRef.current === myToken) {
                 setIsLoading(false);
+                setIsPaging(false);
             }
         }
     };
+
+    // Once a page is shown, load the next two and the first page of the other tabs.
+    useEffect(() => {
+        const shown = lastFetchedParamsRef.current;
+        if (!tabActive || isLoading || isPaging || results.length === 0 || !shown) return;
+        let stopped = false;
+        const next = [shown.page + 1, shown.page + 2].filter((p) => p <= totalPages).map((p) => ({ ...shown, page: p }));
+        const otherTabs = shown.query ? [] : PROJECT_TABS.filter(({ id }) => id !== shown.projectType).map(({ id }) => ({ ...shown, projectType: id, page: 1 }));
+        for (const list of [next, otherTabs]) void prefetchSearches(list, t('unknown'), () => stopped);
+        return () => {
+            stopped = true;
+        };
+    }, [results, isLoading, isPaging, tabActive]);
 
     const handleSearch = () => {
         setPage(1);
@@ -911,36 +826,39 @@ export function Explore({ colors, config }: ExploreProps) {
                 />
             ) : (
                 <>
-                    <ExploreToolbar
-                        colors={colors}
-                        contentSource={contentSource}
-                        projectType={projectType}
-                        searchQuery={searchQuery}
-                        viewCount={viewCount}
-                        page={page}
-                        totalPages={totalPages}
-                        mcVersionFilters={mcVersionFilters}
-                        loaderFilters={loaderFilters}
-                        categoryFilters={categoryFilters}
-                        environmentFilters={environmentFilters}
-                        sortBy={sortBy}
-                        onContentSourceChange={(source) => { setContentSource(source); setPage(1); }}
-                        onProjectTypeChange={(type) => { setProjectType(type); setPage(1); }}
-                        onSearchChange={handleDebouncedSearch}
-                        onSearchSubmit={handleSearch}
-                        onViewCountChange={(count) => { setViewCount(count); setPage(1); }}
-                        onPageChange={setPage}
-                        onSortChange={(s) => { setSortBy(s); setPage(1); }}
-                        onMcVersionFiltersChange={(v) => { setMcVersionFilters(v); setPage(1); }}
-                        onLoaderFiltersChange={(l) => { setLoaderFilters(l); setPage(1); }}
-                        onCategoryFiltersChange={(c) => { setCategoryFilters(c); setPage(1); }}
-                        onEnvironmentFiltersChange={(e) => { setEnvironmentFilters(e); setPage(1); }}
-                        showCategoryFilter={projectType === "mod" || projectType === "modpack"}
-                        showEnvironmentFilter={projectType === "mod"}
-                        hideFilterMenu={showInstanceModal || showVersionModal}
-                        layout={listLayout}
-                        onLayoutChange={changeListLayout}
-                    />
+                    {/* Stays under the title bar while the results scroll. */}
+                    <div className="sticky -top-3 z-30 -mx-6 -mt-3 px-6 pt-3" style={{ backgroundColor: colors.surface }}>
+                        <ExploreToolbar    
+                            colors={colors}    
+                            contentSource={contentSource}    
+                            projectType={projectType}    
+                            searchQuery={searchQuery}    
+                            viewCount={viewCount}    
+                            page={page}    
+                            totalPages={totalPages}    
+                            mcVersionFilters={mcVersionFilters}    
+                            loaderFilters={loaderFilters}    
+                            categoryFilters={categoryFilters}    
+                            environmentFilters={environmentFilters}    
+                            sortBy={sortBy}    
+                            onContentSourceChange={(source) => { setContentSource(source); setPage(1); }}    
+                            onProjectTypeChange={(type) => { setProjectType(type); setPage(1); }}    
+                            onSearchChange={handleDebouncedSearch}    
+                            onSearchSubmit={handleSearch}    
+                            onViewCountChange={(count) => { setViewCount(count); setPage(1); }}    
+                            onPageChange={setPage}    
+                            onSortChange={(s) => { setSortBy(s); setPage(1); }}    
+                            onMcVersionFiltersChange={(v) => { setMcVersionFilters(v); setPage(1); }}    
+                            onLoaderFiltersChange={(l) => { setLoaderFilters(l); setPage(1); }}    
+                            onCategoryFiltersChange={(c) => { setCategoryFilters(c); setPage(1); }}    
+                            onEnvironmentFiltersChange={(e) => { setEnvironmentFilters(e); setPage(1); }}    
+                            showCategoryFilter={projectType === "mod" || projectType === "modpack"}    
+                            showEnvironmentFilter={projectType === "mod"}    
+                            hideFilterMenu={showInstanceModal || showVersionModal}    
+                            layout={listLayout}    
+                            onLayoutChange={changeListLayout}    
+                        />
+                    </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
                         <div className="lg:col-span-8 xl:col-span-9">
@@ -949,6 +867,7 @@ export function Explore({ colors, config }: ExploreProps) {
                                 results={results}
                                 totalHits={totalHits}
                                 isLoading={isLoading}
+                                isPaging={isPaging}
                                 previewProjectId={previewProject?.project_id || null}
                                 page={page}
                                 totalPages={totalPages}

@@ -13,17 +13,78 @@
 /* Tailwind CSS */
 @import "tailwindcss";
 
+/* Icons, bundled so that they need no network. */
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+
 /* Self-hosted fonts — bundled into the app so Thai always renders even with no
    network / blocked Google Fonts / a Linux system that ships no Thai font.
-   Prompt covers Thai; Inter (Latin) is used for titles. */
-@import "@fontsource/prompt/400.css";
-@import "@fontsource/prompt/500.css";
-@import "@fontsource/prompt/600.css";
-@import "@fontsource/prompt/700.css";
+   Kanit covers Thai and Latin, the same face as the Reality website. */
+@import "@fontsource/kanit/300.css";
+@import "@fontsource/kanit/400.css";
+@import "@fontsource/kanit/500.css";
+@import "@fontsource/kanit/600.css";
+@import "@fontsource/kanit/700.css";
+@import "@fontsource/kanit/800.css";
 @import "@fontsource-variable/inter/index.css";
-/* Display face for big headings (Latin); Thai falls back to heavy Prompt. */
-@import "@fontsource/archivo-black/400.css";
-@import "@fontsource/prompt/800.css";
+
+/* Square look: one small radius everywhere. */
+@theme {
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.25rem;
+  --radius-xl: 0.25rem;
+  --radius-2xl: 0.25rem;
+  --radius-3xl: 0.25rem;
+  --radius-4xl: 0.25rem;
+}
+
+/* Text size (Settings > Appearance) sets --text-scale on <html>; spacing stays as it is. */
+@theme {
+  --text-xs: calc(0.8125rem * var(--text-scale, 1));
+  --text-sm: calc(0.875rem * var(--text-scale, 1));
+  --text-base: calc(1rem * var(--text-scale, 1));
+  --text-lg: calc(1.125rem * var(--text-scale, 1));
+  --text-xl: calc(1.25rem * var(--text-scale, 1));
+  --text-2xl: calc(1.5rem * var(--text-scale, 1));
+  --text-3xl: calc(1.875rem * var(--text-scale, 1));
+  --text-4xl: calc(2.25rem * var(--text-scale, 1));
+}
+
+/* Unlayered, so these win over the utilities of the same name. */
+.text-\[8px\] {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.text-\[9px\] {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.text-\[10px\] {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.text-\[11px\] {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.text-\[12px\] {
+  font-size: calc(12px * var(--text-scale, 1));
+}
+.text-\[13px\] {
+  font-size: calc(13px * var(--text-scale, 1));
+}
+.text-\[15px\] {
+  font-size: calc(15px * var(--text-scale, 1));
+}
+.text-\[18px\] {
+  font-size: calc(18px * var(--text-scale, 1));
+}
+.text-\[20px\] {
+  font-size: calc(20px * var(--text-scale, 1));
+}
+.text-\[22px\] {
+  font-size: calc(22px * var(--text-scale, 1));
+}
+.text-\[24px\] {
+  font-size: calc(24px * var(--text-scale, 1));
+}
 
 /* ========================================
    Base Styles
@@ -126,7 +187,7 @@ body {
   height: 100vh;
   overflow: hidden;
   user-select: none;
-  font-family: "Prompt", "Noto Sans Thai", "Leelawadee UI", "Tahoma", "Thonburi", "Segoe UI", system-ui, sans-serif;
+  font-family: "Kanit", "Noto Sans Thai", "Leelawadee UI", "Tahoma", "Thonburi", "Segoe UI", system-ui, sans-serif;
   color: var(--on-surface);
   /* Global fix for visual artifacts (dotted lines) when Hardware Acceleration is enabled */
   backface-visibility: hidden;
@@ -142,11 +203,11 @@ body {
   /* พื้นหลังสีเข้ม */
   background: var(--color-bg);
   color: var(--color-text);
-  /* Font - Prompt (Thai), with system Thai fonts as fallback if Prompt is
+  /* Font - Kanit, with system Thai fonts as fallback if Kanit is
      unavailable: Noto Sans Thai (Linux), Leelawadee UI/Tahoma (Windows),
      Thonburi (macOS). Keeps Thai readable instead of falling back to .notdef. */
   font-family:
-    "Prompt",
+    "Kanit",
     "Noto Sans Thai",
     "Leelawadee UI",
     "Tahoma",
@@ -186,7 +247,7 @@ body {
 
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.22);
-  border-radius: 999px;
+  border-radius: 0.125rem;
   border: 3px solid transparent;
   background-clip: padding-box;
 }
@@ -641,7 +702,7 @@ div[role="status"] > div {
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(155, 155, 155, 0.2);
-  border-radius: 10px;
+  border-radius: 0.125rem;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
@@ -789,8 +850,8 @@ div[role="status"] > div {
 
 /* Big heavy headings (Home hero, section titles). */
 .font-display {
-  font-family: "Archivo Black", "Prompt", "Noto Sans Thai", system-ui, sans-serif;
-  font-weight: 800;
+  font-family: "Kanit", "Noto Sans Thai", system-ui, sans-serif;
+  font-weight: 300;
   letter-spacing: -0.01em;
 }
 
@@ -800,4 +861,13 @@ div[role="status"] > div {
 }
 @container server-hero (max-height: 22rem) {
   .server-hero-story { display: none; }
+}
+
+/* Pills are square like everything else; very small dots still read as circles.
+   Loading spinners are left alone. Unlayered, so it wins over the utility. */
+.rounded-full:not(.animate-spin) {
+  border-radius: 0.25rem;
+}
+.rounded-bl-full {
+  border-bottom-left-radius: 0.25rem;
 }

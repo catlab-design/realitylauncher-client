@@ -44,6 +44,7 @@ mod hotswap_watch;
 mod tab_badge;
 mod telemetry;
 mod update;
+mod updates;
 mod wardrobe;
 mod wayland;
 mod win_path;
@@ -134,6 +135,7 @@ fn main() {
             admin::admin_get_user_details,
             admin::get_system_info,
             
+            updates::content_check_updates,
             content::instance_get_mods,
             content::instance_toggle_mod,
             content::instance_delete_mod,
@@ -245,6 +247,7 @@ fn main() {
             wardrobe::catskinc_clear_assets,
             wardrobe::minecraft_get_profile,
             wardrobe::minecraft_upload_skin,
+            wardrobe::skin_image,
             wardrobe::auth_update_avatar_source,
         ])
         .setup(|app| {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import type { AuthSession, LauncherConfig } from "../../../types/launcher";
 import { Icons } from "../../ui/Icons";
 import { MCHead } from "../../ui/MCHead";
@@ -6,7 +6,7 @@ import microsoftIcon from "../../../assets/microsoft_icon.svg";
 import { useTranslation } from "../../../hooks/useTranslation";
 import { useAuthStore } from "../../../store/authStore";
 import { toast } from "react-hot-toast";
-import { SettingsPage, SettingsSection, SettingsRow, buttonClass, buttonStyle } from "./SettingsUI";
+import { SettingsPage, buttonClass, buttonStyle, primaryButtonStyle } from "./SettingsUI";
 
 export interface SettingsTabProps {
     config: LauncherConfig;
@@ -28,7 +28,6 @@ export interface AccountTabProps extends SettingsTabProps {
 
 export function AccountTab({
     config,
-    updateConfig,
     colors,
     session,
     accounts,
@@ -91,211 +90,80 @@ export function AccountTab({
         />
     );
 
+    const typeLabel = (a: AuthSession) => a.authType === "microsoft"
+        ? (a.catidLinked ? t('catid_and_microsoft_account') : t('microsoft_account'))
+        : a.authType === "catid" ? t('catid_account') : t('user_account');
+    const hasCatid = session && (session.authType === "catid" || !!session.catidLinked);
+    const hasMicrosoft = session && (session.authType === "microsoft" || !!session.minecraftUuid);
+    const line = { borderColor: colors.outlineVariant };
+    const connected = <span style={{ color: "#16a34a" }}>{t('account_connected')}</span>;
+    const notConnected = <span style={{ color: colors.onSurfaceVariant }}>{t('account_not_connected')}</span>;
+
     return (
         <SettingsPage title={t('user_account')} colors={colors}>
-            {}
+            {/* No cards: who you are, then what is linked to it, split by hairlines. */}
             {session ? (
-                <SettingsSection colors={colors}>
-                    <div
-                        className="rounded-xl border px-5 py-5"
-                        style={{ backgroundColor: colors.surfaceContainer, borderColor: "transparent" }}
-                    >
-                        <div className="flex items-center gap-4">
-                            <MCHead username={session.username} size={56} className="rounded-full shrink-0" />
-                            <div className="flex-1 min-w-0">
-                                <div className="text-lg font-bold flex items-center gap-1.5" style={{ color: colors.onSurface }}>
-                                    <span className="truncate">{session.username}</span>
-                                    {session.isAdmin ? (
-                                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full shrink-0" style={{ backgroundColor: "#fbbf24" }}>
-                                            <Icons.Check className="w-3.5 h-3.5 text-gray-900" />
-                                        </span>
-                                    ) : session.authType === "catid" ? (
-                                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full shrink-0" style={{ backgroundColor: "#3b82f6" }}>
-                                            <Icons.Check className="w-3.5 h-3.5 text-white" />
-                                        </span>
-                                    ) : session.authType === "microsoft" ? (
-                                        <>
-                                            <img src={microsoftIcon} alt="Microsoft" className="w-5 h-5 shrink-0" />
-                                            {session.catidLinked && (
-                                                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full shrink-0" style={{ backgroundColor: "#fbbf24" }}>
-                                                    <Icons.Check className="w-3.5 h-3.5 text-white" />
-                                                </span>
-                                            )}
-                                        </>
-                                    ) : null}
-                                </div>
-                                <div className="text-sm mt-0.5 flex items-center gap-2" style={{ color: colors.onSurfaceVariant }}>
-                                    {session.authType === "microsoft"
-                                        ? (session.catidLinked ? t('catid_and_microsoft_account') : t('microsoft_account'))
-                                        : session.authType === "catid" ? t('catid_account') : t('user_account')}
-                                </div>
-                                {}
-                                {(session.authType === "catid" || (session.authType === "microsoft" && session.apiToken)) && (
-                                    <SessionTimer session={session} t={t} colors={colors} language={language} />
-                                )}
+                <div>
+                    <div className="flex items-center gap-5 pb-5">
+                        <MCHead username={session.username} size={88} className="rounded-md shrink-0" />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 text-4xl font-bold leading-tight" style={{ color: colors.onSurface }}>
+                                <span className="truncate">{session.username}</span>
+                                <AccountBadges account={session} />
                             </div>
-                            <button
-                                onClick={handleLogout}
-                                className={`${buttonClass} hover:bg-red-500/10`}
-                                style={{ backgroundColor: "rgba(239,68,68,0.12)", borderColor: "rgba(239,68,68,0.35)", color: "#ef4444" }}
-                            >
-                                <i className="fa-solid fa-right-from-bracket text-sm"></i>
-                                {t('logout')}
-                            </button>
+                            <p className="text-[15px]" style={{ color: colors.onSurfaceVariant }}>{typeLabel(session)}</p>
+                            {(session.authType === "catid" || (session.authType === "microsoft" && session.apiToken)) && (
+                                <SessionTimer session={session} t={t} colors={colors} language={language} />
+                            )}
                         </div>
                     </div>
-
-                    {}
-                    {session.authType === "microsoft" && (
+                    {(session.authType === "catid" || session.authType === "microsoft") && (
                         <>
-                            <SettingsRow
-                                colors={colors}
-                                icon={<i className="fa-solid fa-link text-base"></i>}
-                                title={t('account_connections')}
-                            >
-                                {session.catidLinked ? (
-                                    <button
-                                        onClick={() => handleUnlink("catid")}
-                                        className={buttonClass}
-                                        style={buttonStyle(colors)}
-                                    >
-                                        <Icons.Check className="w-4 h-4" style={{ color: colors.secondary }} />
-                                        <span>{t('unlink_catid')}</span>
-                                    </button>
-                                ) : (
-                                    <button
-                                        onClick={() => setLinkCatIDOpen(true)}
-                                        className={buttonClass}
-                                        style={buttonStyle(colors)}
-                                    >
-                                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full" style={{ backgroundColor: "#fbbf24" }}>
-                                            <Icons.Check className="w-3.5 h-3.5 text-white" />
-                                        </span>
-                                        <span>{t('link_catid')}</span>
-                                    </button>
+                            <AccountRow label="Microsoft" line={line} colors={colors} status={hasMicrosoft ? connected : notConnected}>
+                                {!hasMicrosoft && (
+                                    <button onClick={onLinkMicrosoft} className={buttonClass} style={primaryButtonStyle(colors)}>{t('link_microsoft')}</button>
                                 )}
-                            </SettingsRow>
-
-                            {}
-                            {session.catidLinked && (
-                                <SettingsRow
-                                    colors={colors}
-                                    icon={<i className="fa-solid fa-image-portrait text-base"></i>}
-                                    title={t('avatar_display')}
-                                >
-                                    {avatarSourcePicker}
-                                </SettingsRow>
-                            )}
+                            </AccountRow>
+                            <AccountRow label="CatID" line={line} colors={colors} status={hasCatid ? connected : notConnected}>
+                                {session.authType === "microsoft" && (session.catidLinked
+                                    ? <button onClick={() => handleUnlink("catid")} className={buttonClass} style={buttonStyle(colors)}>{t('unlink_catid')}</button>
+                                    : <button onClick={() => setLinkCatIDOpen(true)} className={buttonClass} style={primaryButtonStyle(colors)}>{t('link_catid')}</button>
+                                )}
+                            </AccountRow>
                         </>
                     )}
-
-                    {}
-                    {session.authType === "catid" && (
-                        <>
-                            <SettingsRow
-                                colors={colors}
-                                icon={<i className="fa-solid fa-link text-base"></i>}
-                                title={t('account_connections')}
-                            >
-                                {session.minecraftUuid ? (
-                                    <div
-                                        className="h-10 px-4 rounded-lg border text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap"
-                                        style={{ backgroundColor: "rgba(34,197,94,0.1)", color: colors.onSurface, borderColor: "rgba(34,197,94,0.35)" }}
-                                    >
-                                        <img src={microsoftIcon} alt="Microsoft" className="w-4 h-4" />
-                                        <Icons.Check className="w-4 h-4" style={{ color: "#22c55e" }} />
-                                        <span>{t('linked_with_microsoft')}</span>
-                                    </div>
-                                ) : (
-                                    <button
-                                        onClick={() => onLinkMicrosoft()}
-                                        className={buttonClass}
-                                        style={buttonStyle(colors)}
-                                    >
-                                        <img src={microsoftIcon} alt="Microsoft" className="w-4 h-4" />
-                                        <span>{t('link_microsoft')}</span>
-                                    </button>
-                                )}
-                            </SettingsRow>
-
-                            {session.minecraftUuid && (
-                                <SettingsRow
-                                    colors={colors}
-                                    icon={<i className="fa-solid fa-image-portrait text-base"></i>}
-                                    title={t('avatar_display')}
-                                >
-                                    {avatarSourcePicker}
-                                </SettingsRow>
-                            )}
-                        </>
+                    {hasCatid && hasMicrosoft && (
+                        <AccountRow label={t('avatar_display')} line={line} colors={colors}>{avatarSourcePicker}</AccountRow>
                     )}
-                </SettingsSection>
-            ) : (
-                <div
-                    className="rounded-xl border px-5 py-8 text-center"
-                    style={{ backgroundColor: colors.surfaceContainer, borderColor: "transparent" }}
-                >
-                    <Icons.Person className="w-12 h-12 mx-auto mb-3" style={{ color: colors.onSurfaceVariant }} />
-                    <p className="text-base font-medium" style={{ color: colors.onSurfaceVariant }}>{t('not_logged_in')}</p>
                 </div>
+            ) : (
+                <p className="text-base font-medium" style={{ color: colors.onSurfaceVariant }}>{t('not_logged_in')}</p>
             )}
 
-            <SettingsSection colors={colors}>
-                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-                    {accounts.map((acc, index) => {
-                        const account = acc as AuthSession;
+            <section>
+                <h4 className="mb-2 text-sm font-bold" style={{ color: colors.onSurfaceVariant }}>{t('account_list')} ({accounts.length})</h4>
+                <div className="max-h-80 overflow-y-auto">
+                    {accounts.map((account) => {
                         const isActive = account.uuid === session?.uuid;
+                        const expired = account.authType === "catid"
+                            && Date.now() > ((account as any).createdAt || Date.now()) + 7 * 24 * 60 * 60 * 1000;
                         return (
                             <div
-                                key={index}
-                                onClick={() => selectAccount(acc)}
-                                className="flex items-center gap-3.5 px-4 py-3 rounded-xl border cursor-pointer transition-colors hover:brightness-110"
-                                style={{
-                                    backgroundColor: isActive ? colors.surfaceContainerHigh : colors.surfaceContainer,
-                                    borderColor: isActive ? colors.secondary : colors.outlineVariant,
-                                }}
+                                key={account.uuid}
+                                onClick={() => selectAccount(account)}
+                                className="flex min-h-14 cursor-pointer items-center gap-3 border-t px-1 transition-colors hover:bg-black/5"
+                                style={line}
                             >
-                                <MCHead username={account.username} size={40} className="rounded-full shrink-0" />
-                                <div className="flex-1 min-w-0">
-                                    <div className="text-base font-semibold flex items-center gap-1.5" style={{ color: colors.onSurface }}>
-                                        <span className="truncate">{account.username}</span>
-                                        {account.isAdmin ? (
-                                            <span className="inline-flex items-center justify-center w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: "#fbbf24" }}>
-                                                <Icons.Check className="w-3 h-3 text-gray-900" />
-                                            </span>
-                                        ) : account.authType === "catid" ? (
-                                            <span className="inline-flex items-center justify-center w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: "#3b82f6" }}>
-                                                <Icons.Check className="w-3 h-3 text-white" />
-                                            </span>
-                                        ) : account.authType === "microsoft" ? (
-                                            <>
-                                                <img src={microsoftIcon} alt="Microsoft" className="w-5 h-5 shrink-0" />
-                                                {account.catidLinked && (
-                                                    <span className="inline-flex items-center justify-center w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: "#fbbf24" }}>
-                                                        <Icons.Check className="w-3 h-3 text-white" />
-                                                    </span>
-                                                )}
-                                            </>
-                                        ) : null}
-                                    </div>
-                                    <div className="text-sm flex items-center gap-1.5 mt-0.5" style={{ color: colors.onSurfaceVariant }}>
-                                        {account.authType === "microsoft"
-                                            ? (account.catidLinked ? t('catid_and_microsoft_account') : t('microsoft_account'))
-                                            : account.authType === "catid" ? t('catid_account') : t('user_account')}
-                                        {account.authType === "catid" && (() => {
-                                            const sevenDays = 7 * 24 * 60 * 60 * 1000;
-                                            const createdAt = (account as any).createdAt || Date.now();
-                                            const expiresAt = createdAt + sevenDays;
-                                            const isExpired = Date.now() > expiresAt;
-                                            return isExpired ? (
-                                                <span className="ml-1 text-xs font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor: "rgba(239,68,68,0.12)", color: "#ef4444" }}>
-                                                    {t('expired')}
-                                                </span>
-                                            ) : null;
-                                        })()}
-                                    </div>
+                                <MCHead username={account.username} size={32} className="rounded-md shrink-0" />
+                                <div className="flex w-44 min-w-0 items-center gap-1.5 text-[15px] font-semibold" style={{ color: colors.onSurface }}>
+                                    <span className="truncate">{account.username}</span>
+                                    <AccountBadges account={account} />
                                 </div>
-                                {account.uuid !== session?.uuid && (
+                                <span className="min-w-0 flex-1 truncate text-[15px]" style={{ color: colors.onSurface }}>{typeLabel(account)}</span>
+                                {expired && <span className="text-sm font-semibold" style={{ color: "#ef4444" }}>{t('expired')}</span>}
+                                {isActive ? (
+                                    <span className="text-sm font-bold" style={{ color: "#16a34a" }}>✓ {t('account_in_use')}</span>
+                                ) : (
                                     <button
                                         onClick={(e) => {
                                             e.stopPropagation();
@@ -311,20 +179,58 @@ export function AccountTab({
                         );
                     })}
                 </div>
-
                 <button
                     onClick={() => setLoginDialogOpen(true)}
-                    className="w-full h-12 rounded-xl text-[15px] font-semibold border-2 border-dashed pressable hover:brightness-110 flex items-center justify-center gap-2"
-                    style={{
-                        borderColor: colors.secondary,
-                        color: colors.secondary,
-                    }}
+                    className="flex w-full items-center gap-2 border-t px-1 pt-3.5 text-[15px] font-bold transition-opacity hover:opacity-70"
+                    style={{ ...line, color: colors.onSurface }}
                 >
                     <i className="fa-solid fa-plus"></i>
                     {t('add_new_account')}
                 </button>
-            </SettingsSection>
+            </section>
+
+            {session && (
+                <div className="flex justify-end border-t pt-4" style={line}>
+                    <button onClick={handleLogout} className={buttonClass} style={{ ...buttonStyle(colors), color: "#ef4444" }}>
+                        <i className="fa-solid fa-right-from-bracket text-sm"></i>
+                        {t('logout')}
+                    </button>
+                </div>
+            )}
         </SettingsPage>
+    );
+}
+
+function AccountBadges({ account }: { account: AuthSession }) {
+    const check = (background: string, color = "text-white") => (
+        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: background }}>
+            <Icons.Check className={`w-3 h-3 ${color}`} />
+        </span>
+    );
+    if (account.isAdmin) return check("#fbbf24", "text-gray-900");
+    if (account.authType === "catid") return check("#3b82f6");
+    if (account.authType !== "microsoft") return null;
+    return (
+        <>
+            <img src={microsoftIcon} alt="Microsoft" className="w-4 h-4 shrink-0" />
+            {account.catidLinked && check("#fbbf24")}
+        </>
+    );
+}
+
+function AccountRow({ label, status, line, colors, children }: {
+    label: string;
+    status?: ReactNode;
+    line: { borderColor: string };
+    colors: any;
+    children?: ReactNode;
+}) {
+    return (
+        <div className="flex min-h-14 flex-wrap items-center gap-3 border-t px-1 py-2" style={line}>
+            <span className="w-40 text-[15px] font-semibold" style={{ color: colors.onSurface }}>{label}</span>
+            <span className="flex-1 text-[15px]">{status}</span>
+            {children}
+        </div>
     );
 }
 

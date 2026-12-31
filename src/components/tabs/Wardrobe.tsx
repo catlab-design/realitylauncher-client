@@ -435,6 +435,8 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
         setIsLoadingProfile(true);
         setProfileError(null);
         try {
+            // The profile call needs a live Microsoft token; this is a no-op while it is still valid.
+            await window.api.authRefreshToken?.();
             const result = await window.api.minecraftGetProfile({
                 forceRefresh: !!options?.force,
             });
@@ -895,7 +897,7 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
                         variant={variant}
                         backgroundColor={previewBackground.canvas}
                         animationType={animationType}
-                        room={{ dark: isDarkHex(colors.surface), accent: colors.secondary || "#ffde59" }}
+                        room={{ dark: isDarkHex(colors.surface), accent: colors.secondary?.startsWith("#") ? colors.secondary : "#ffde59" }}
                         onResetRotation={(fn) => (resetRotationRef.current = fn)}
                         onSkinLoadStateChange={setIsPreviewSkinLoading}
                     />
@@ -922,10 +924,10 @@ export const Wardrobe: React.FC<WardrobeProps> = ({
                     </AnimatePresence>
 
                     <div className="absolute top-4 left-5 select-none pointer-events-none">
-                        <p className="text-sm font-semibold" style={{ color: colors.onSurface }}>
+                        <p className="text-sm font-semibold" style={{ color: "#fff" }}>
                             {t("wardrobe_preview_3d")}
                         </p>
-                        <p className="text-[13px] mt-0.5" style={{ color: colors.onSurfaceVariant }}>
+                        <p className="text-[13px] mt-0.5" style={{ color: "rgba(255,255,255,0.75)" }}>
                             {t("wardrobe_drag_rotate")}
                         </p>
                     </div>

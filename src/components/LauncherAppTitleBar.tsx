@@ -61,8 +61,6 @@ interface LauncherAppTitleBarProps {
   handleLinkMicrosoft: () => void | Promise<void>;
   handleLogout: () => void | Promise<void>;
   updateConfig: (newConfig: Partial<LauncherConfig>) => void | Promise<void>;
-  /** Page navigation shown after the app name. */
-  nav?: React.ReactNode;
 }
 
 export function LauncherAppTitleBar({
@@ -90,15 +88,14 @@ export function LauncherAppTitleBar({
   handleLinkMicrosoft,
   handleLogout,
   updateConfig,
-  nav,
 }: LauncherAppTitleBarProps) {
   const m = useMotionPreset();
   return (
     <header
       data-tauri-drag-region
-      className="h-10 flex items-center justify-between pr-0 drag-region transition-[background] duration-300 backdrop-blur-xl"
+      className="h-10 flex items-center justify-between pr-0 drag-region"
       style={{
-        background: config.backgroundImage ? "transparent" : titleBarColors.background,
+        background: titleBarColors.background,
       }}
     >
       <div className="flex items-center h-full">
@@ -114,12 +111,11 @@ export function LauncherAppTitleBar({
           />
         </div>
 
-        {/* App name hides on narrower windows so the page tabs never run into the account controls. */}
-        <div className={`items-center gap-2 pl-4 ${nav ? "hidden xl:flex" : "flex"}`}>
+        <div className="flex items-center gap-2 pl-4">
           <h1
             className="text-[18px] leading-none font-bold"
             style={{
-              fontFamily: "'Inter', sans-serif",
+              fontFamily: "'Kanit', sans-serif",
               color: titleBarColors.text,
             }}
           >
@@ -132,7 +128,6 @@ export function LauncherAppTitleBar({
             textColor={titleBarColors.muted}
           />
         </div>
-        {nav && <div className="ml-3 xl:ml-6">{nav}</div>}
       </div>
 
       <div
@@ -262,93 +257,41 @@ export function LauncherAppTitleBar({
           {accountDropdownOpen && (
             <motion.div
               key="account-dropdown"
-              className="absolute top-full right-0 mt-2 w-64 rounded-2xl shadow-xl p-4 z-50"
+              className="absolute top-full right-0 mt-2 w-72 rounded-xl p-2 z-50"
               style={{
                 backgroundColor: colors.surface,
-                border: `1px solid ${colors.outline}`,
+                border: `1px solid ${colors.outlineVariant}`,
               }}
               variants={m.popover("bottom-end")}
               {...m.states}
             >
-              <p
-                className="text-xs font-medium mb-3"
-                style={{ color: colors.onSurfaceVariant }}
-              >
-                Account
-              </p>
-
-              <div className="space-y-2 mb-4">
-                {accounts.length > 0 ? (
-                  accounts.map((account, index) => (
+              {accounts.length > 0 ? (
+                accounts.map((account, index) => {
+                  const current = session?.username === account.username;
+                  const type =
+                    account.authType === "microsoft"
+                      ? "Microsoft"
+                      : account.authType === "catid"
+                        ? "CatID"
+                        : "Offline";
+                  return (
                     <div
                       key={`${account.authType}-${account.username}-${index}`}
-                      className="flex items-center gap-3 p-2 rounded-xl cursor-pointer transition-all hover:bg-gray-500/10"
-                      style={{
-                        backgroundColor:
-                          session?.username === account.username
-                            ? colors.surfaceContainerHighest
-                            : "transparent",
-                        border:
-                          session?.username === account.username
-                            ? `1px solid ${colors.secondary}`
-                            : "1px solid transparent",
-                      }}
+                      className={`group flex items-center gap-3 p-2.5 rounded-lg cursor-pointer transition-colors ${current ? "" : "hover:bg-gray-500/10"}`}
+                      style={{ backgroundColor: current ? colors.surfaceContainerHighest : undefined }}
                       onClick={() => {
                         void selectAccount(account);
                         setAccountDropdownOpen(false);
                       }}
                     >
-                      <MCHead
-                        username={account.username}
-                        size={32}
-                        className="rounded-full"
-                      />
+                      <MCHead username={account.username} size={40} className="rounded-md" />
                       <div className="flex-1 min-w-0">
-                        <div
-                          className="text-sm font-medium truncate flex items-center gap-1"
-                          style={{ color: colors.onSurface }}
-                        >
+                        <div className="text-base font-semibold truncate" style={{ color: colors.onSurface }}>
                           {account.username}
-                          {account.isAdmin ? (
-                            <span
-                              className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full shrink-0"
-                              style={{ backgroundColor: "#fbbf24" }}
-                            >
-                              <Icons.Check className="w-2.5 h-2.5 text-gray-900" />
-                            </span>
-                          ) : account.authType === "catid" ? (
-                            <span
-                              className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full shrink-0"
-                              style={{ backgroundColor: "#3b82f6" }}
-                            >
-                              <Icons.Check className="w-2.5 h-2.5 text-white" />
-                            </span>
-                          ) : account.authType === "microsoft" ? (
-                            <img
-                              src={microsoftIcon}
-                              alt="Microsoft"
-                              className="w-5 h-5"
-                            />
-                          ) : null}
-                          {account.authType === "microsoft" && account.catidLinked && (
-                            <span
-                              title={t("linked_with_catid")}
-                              className="ml-1 opacity-80 inline-flex items-center justify-center w-4 h-4 rounded-full"
-                              style={{ backgroundColor: "#fbbf24" }}
-                            >
-                              <Icons.Check className="w-3 h-3 text-white" />
-                            </span>
-                          )}
                         </div>
-                        <div
-                          className="text-xs"
-                          style={{ color: colors.onSurfaceVariant }}
-                        >
-                          {account.authType === "microsoft"
-                            ? "Microsoft"
-                            : account.authType === "catid"
-                              ? "CatID Account"
-                              : "Account"}
+                        <div className="text-[13px] truncate" style={{ color: colors.onSurfaceVariant }}>
+                          {type}
+                          {account.authType === "microsoft" && account.catidLinked ? ` + CatID` : ""}
                         </div>
                       </div>
                       <button
@@ -356,104 +299,81 @@ export function LauncherAppTitleBar({
                           e.stopPropagation();
                           void removeAccountFromList(account);
                         }}
-                        className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-red-500/20"
+                        className="w-8 h-8 shrink-0 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-red-500/15 hover:text-red-600"
                         style={{ color: colors.onSurfaceVariant }}
+                        aria-label={`${t("delete" as any)} ${account.username}`}
                       >
                         <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                           <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
                         </svg>
                       </button>
+                      {current && (
+                        <Icons.Check className="w-5 h-5 shrink-0 group-hover:hidden -ml-11 mr-1.5" style={{ color: colors.onSurface }} />
+                      )}
                     </div>
-                  ))
-                ) : (
-                  <p
-                    className="text-sm text-center py-2"
-                    style={{ color: colors.onSurfaceVariant }}
-                  >
-                    {t("no_accounts_yet")}
-                  </p>
-                )}
-              </div>
+                  );
+                })
+              ) : (
+                <p className="text-sm text-center py-3" style={{ color: colors.onSurfaceVariant }}>
+                  {t("no_accounts_yet")}
+                </p>
+              )}
 
-              <div className="h-px mb-3" style={{ backgroundColor: colors.outline }} />
+              <div className="h-px my-2" style={{ backgroundColor: colors.outlineVariant }} />
 
-              <p
-                className="text-xs font-medium mb-2"
-                style={{ color: colors.onSurfaceVariant }}
+              <button
+                onClick={() => {
+                  setAccountDropdownOpen(false);
+                  setLoginDialogOpen(true);
+                }}
+                className="w-full h-11 flex items-center gap-3 px-3 rounded-lg text-left text-[15px] font-medium transition-colors hover:bg-gray-500/10"
+                style={{ color: colors.onSurface }}
               >
-                Actions
-              </p>
-              <div className="space-y-1">
+                <Icons.UserPlus className="w-5 h-5" style={{ color: colors.onSurfaceVariant }} />
+                {t("add_account")}
+              </button>
+
+              {session && session.authType === "microsoft" && !session.catidLinked && (
                 <button
                   onClick={() => {
                     setAccountDropdownOpen(false);
-                    setLoginDialogOpen(true);
+                    setLinkCatIDOpen(true);
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all hover:bg-gray-500/10"
+                  className="w-full h-11 flex items-center gap-3 px-3 rounded-lg text-left text-[15px] font-medium transition-colors hover:bg-gray-500/10"
                   style={{ color: colors.onSurface }}
                 >
-                  <Icons.UserPlus
-                    className="w-5 h-5"
-                    style={{ color: colors.secondary }}
-                  />
-                  <span className="text-sm">{t("add_account")}</span>
+                  <Icons.Check className="w-5 h-5" style={{ color: colors.onSurfaceVariant }} />
+                  {t("link_catid")}
                 </button>
+              )}
 
-                {session && session.authType === "microsoft" && !session.catidLinked && (
-                  <button
-                    onClick={() => {
-                      setAccountDropdownOpen(false);
-                      setLinkCatIDOpen(true);
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all hover:bg-gray-500/10"
-                    style={{ color: colors.onSurface }}
-                  >
-                    <span
-                      className="inline-flex items-center justify-center w-5 h-5 rounded-full"
-                      style={{ backgroundColor: "#fbbf24" }}
-                    >
-                      <Icons.Check className="w-3.5 h-3.5 text-white" />
-                    </span>
-                    <span className="text-sm">{t("link_catid")}</span>
-                  </button>
-                )}
-
-                {session && session.authType === "catid" && (
-                  <button
-                    onClick={async () => {
-                      playClick();
-                      setAccountDropdownOpen(false);
-                      await handleLinkMicrosoft();
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all hover:bg-gray-500/10"
-                    style={{ color: colors.onSurface }}
-                  >
-                    <svg className="w-5 h-5" viewBox="0 0 21 21" fill="currentColor">
-                      <rect x="1" y="1" width="9" height="9" fill="#F25022" />
-                      <rect x="11" y="1" width="9" height="9" fill="#7FBA00" />
-                      <rect x="1" y="11" width="9" height="9" fill="#00A4EF" />
-                      <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
-                    </svg>
-                    <span className="text-sm">{t("link_microsoft")}</span>
-                  </button>
-                )}
-
+              {session && session.authType === "catid" && (
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     playClick();
-                    void handleLogout();
                     setAccountDropdownOpen(false);
+                    await handleLinkMicrosoft();
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-all hover:bg-gray-500/10"
+                  className="w-full h-11 flex items-center gap-3 px-3 rounded-lg text-left text-[15px] font-medium transition-colors hover:bg-gray-500/10"
                   style={{ color: colors.onSurface }}
                 >
-                  <Icons.Logout
-                    className="w-5 h-5"
-                    style={{ color: colors.onSurfaceVariant }}
-                  />
-                  <span className="text-sm">{t("logout")}</span>
+                  <img src={microsoftIcon} alt="" className="w-5 h-5" />
+                  {t("link_microsoft")}
                 </button>
-              </div>
+              )}
+
+              <button
+                onClick={() => {
+                  playClick();
+                  void handleLogout();
+                  setAccountDropdownOpen(false);
+                }}
+                className="w-full h-11 flex items-center gap-3 px-3 rounded-lg text-left text-[15px] font-medium transition-colors hover:bg-gray-500/10"
+                style={{ color: colors.onSurface }}
+              >
+                <Icons.Logout className="w-5 h-5" style={{ color: colors.onSurfaceVariant }} />
+                {t("logout")}
+              </button>
             </motion.div>
           )}
           </AnimatePresence>

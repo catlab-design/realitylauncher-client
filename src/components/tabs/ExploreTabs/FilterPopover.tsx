@@ -1,6 +1,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { playClick } from "../../../lib/sounds";
+import { MaterialSymbol } from "../../ui/MaterialSymbol";
 import { useMotionPreset } from "../../../lib/motion";
 
 interface FilterPopoverItemProps {
@@ -21,13 +22,13 @@ export function FilterPopoverItem({ colors, active, accent, onClick, children, i
         <button
             type="button"
             onClick={() => { playClick(); onClick(); }}
-            className="relative isolate flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm font-medium transition-colors text-left w-full hover:bg-black/5"
+            className="relative isolate flex items-center gap-3 px-2 py-2 rounded-lg text-[15px] transition-colors text-left w-full hover:bg-black/5"
             style={{
                 
                 
                 color: colors.onSurface,
                 backgroundColor: active && !layoutId ? tint + "22" : "transparent",
-                fontWeight: active ? 700 : 500,
+                fontWeight: active ? 500 : 400,
             }}
         >
             {active && layoutId && (
@@ -38,10 +39,10 @@ export function FilterPopoverItem({ colors, active, accent, onClick, children, i
                     style={{ backgroundColor: tint + "22" }}
                 />
             )}
-            {icon ? <span className="w-4 flex items-center justify-center shrink-0">{icon}</span> : <span className="w-4" />}
+            {icon ? <span className="w-5 flex items-center justify-center shrink-0">{icon}</span> : <span className="w-5" />}
             <span className="flex-1 truncate">{children}</span>
             {active && (
-                <motion.i variants={m.scaleIn} initial="hidden" animate="show" className="fa-solid fa-check text-[10px]" style={{ color: tint }} />
+                <motion.span variants={m.scaleIn} initial="hidden" animate="show" className="flex"><MaterialSymbol name="check" style={{ backgroundColor: tint }} /></motion.span>
             )}
         </button>
     );

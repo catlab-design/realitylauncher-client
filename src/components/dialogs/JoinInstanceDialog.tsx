@@ -105,7 +105,7 @@ export function JoinInstanceDialog({ isOpen, onClose, onSuccess, initialKey = ''
     return (
         <div className="fixed inset-0 z-100 flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-200" onClick={handleClose}>
             <div
-                className="flex w-full max-w-3xl h-120 rounded-[2.5rem] shadow-[0_32px_64px_rgba(0,0,0,0.5)] overflow-hidden animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300 relative border border-white/10 z-51"
+                className="flex w-full max-w-3xl h-120 rounded-sm shadow-[0_32px_64px_rgba(0,0,0,0.5)] overflow-hidden animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300 relative border border-white/10 z-51"
                 style={{ backgroundColor: bg, color: text }}
                 onClick={(e) => e.stopPropagation()}
             >

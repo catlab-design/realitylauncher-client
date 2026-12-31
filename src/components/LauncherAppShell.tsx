@@ -1,3 +1,5 @@
+import { tint } from "../lib/utils";
+import { PAGE_OVERLAY_ID } from "./auth/InPage";
 import React, { type Dispatch, type SetStateAction } from "react";
 import { useUiStore } from "../store/uiStore";
 import { useProgressStore } from "../store/progressStore";
@@ -8,24 +10,28 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import { useMotionPreset } from "../lib/motion";
 import { Sidebar } from "./layout/Sidebar";
+import { usePageSweep } from "./layout/usePageSweep";
 import { ErrorBoundary as UIErrorBoundary } from "./ui/ErrorBoundary";
 import { LauncherAppTitleBar } from "./LauncherAppTitleBar";
 import { PerfTab } from "./PerfTab";
-import { TabActiveContext, isKeepAliveTab, nextMountedTabs } from "../lib/tabKeepAlive";
+import { KEEP_ALIVE_TABS, TabActiveContext, isKeepAliveTab, nextMountedTabs } from "../lib/tabKeepAlive";
 import { effectiveVisuals } from "../lib/performanceMode";
+import { applyTextSize } from "../lib/textSize";
 
 const Home = React.memo(HomeTab);
 import { Home as HomeTab } from "./tabs/Home";
-import { About, AdminPanel, Explore, ModPack, ServerMenu, SettingsDialog, TabLoadingFallback, Wardrobe, preloadTabs } from "./LauncherAppLazyTabs";
+import { About, AdminPanel, Explore, ModPack, ServerMenu, Settings, TabLoadingFallback, Wardrobe, preloadTabs } from "./LauncherAppLazyTabs";
 import type { AuthSession, GameInstance, InstallProgress, LauncherConfig, NewsItem, Server } from "../types/launcher";
 import type { TranslationKey } from "../i18n/translations";
 
 type TranslationFn = (key: TranslationKey, params?: Record<string, any>) => string;
-type SettingsTabId = "account" | "appearance" | "game" | "connections" | "language" | "launcher" | "resources" | "java" | "update";
+type SettingsTabId = "account" | "appearance" | "sound" | "game" | "java" | "resources" | "launcher";
 
 
 
 
+
+const INSTANT_PAGE = { hidden: { opacity: 1 }, show: { opacity: 1 }, exit: { opacity: 1, transition: { duration: 0 } } };
 
 function ToastCountdownBar({ duration, color, paused }: { duration: number; color: string; paused: boolean }) {
   return (
@@ -172,7 +178,7 @@ function ProgressToastCard({
         ) : (
           <div className="p-3.5 flex flex-col gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${colors.secondary}26` }}>
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${tint(colors.secondary, "26")}` }}>
                 {spinner("h-5 w-5")}
               </div>
               <div className="flex-1 min-w-0">
@@ -247,7 +253,7 @@ function ProgressToastCard({
             variants={m.modal.panel}
           >
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${colors.secondary}26` }}>
+              <div className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${tint(colors.secondary, "26")}` }}>
                 {spinner("h-6 w-6")}
               </div>
               <div className="flex-1 min-w-0">
@@ -377,8 +383,6 @@ interface LauncherAppShellProps {
   handleLogout: () => void | Promise<void>;
   updateConfig: (updates: Partial<LauncherConfig>) => void | Promise<void>;
   contentTab: string;
-  settingsDialogOpen: boolean;
-  onCloseSettingsDialog: () => void;
   news: NewsItem[];
   servers: Server[];
   selectedServer: Server | null;
@@ -400,16 +404,19 @@ interface LauncherAppShellProps {
 }
 
 function LauncherAppShellImpl({
-  colors, titleBarColors, config, session, accounts, selectedInstance, inboxOpen, setInboxOpen, announcements, userNotifications, unreadCount, setInvitations, setServerRefreshTrigger, setNotificationRefreshTrigger, accountDropdownOpen, setAccountDropdownOpen, t, selectAccount, removeAccountFromList, setLoginDialogOpen, setLinkCatIDOpen, handleLinkMicrosoft, handleLogout, updateConfig, contentTab, settingsDialogOpen, onCloseSettingsDialog, news, servers, selectedServer, setSelectedServer, setSelectedInstance, setActiveTab, serverRefreshTrigger, settingsTab, setSettingsTab, setImportModpackOpen, handleShowConfirm, handleBrowseJava, handleBrowseMinecraftDir, handleUnlink, isAdmin, adminToken, handleCancelInstall, handleRepair,
+  colors, titleBarColors, config, session, accounts, selectedInstance, inboxOpen, setInboxOpen, announcements, userNotifications, unreadCount, setInvitations, setServerRefreshTrigger, setNotificationRefreshTrigger, accountDropdownOpen, setAccountDropdownOpen, t, selectAccount, removeAccountFromList, setLoginDialogOpen, setLinkCatIDOpen, handleLinkMicrosoft, handleLogout, updateConfig, contentTab: requestedTab, news, servers, selectedServer, setSelectedServer, setSelectedInstance, setActiveTab, serverRefreshTrigger, settingsTab, setSettingsTab, setImportModpackOpen, handleShowConfirm, handleBrowseJava, handleBrowseMinecraftDir, handleUnlink, isAdmin, adminToken, handleCancelInstall, handleRepair,
 }: LauncherAppShellProps) {
   const m = useMotionPreset();
   const mainRef = React.useRef<HTMLElement>(null);
-  const [shouldRenderSettingsDialog, setShouldRenderSettingsDialog] = React.useState(false);
+  const { shownTab: contentTab, sweep } = usePageSweep(requestedTab, colors.secondary, m.reduced, mainRef);
   const [hoveredToastId, setHoveredToastId] = React.useState<string | null>(null);
   const fullBleed = useUiStore((state) => state.fullBleed);
+  React.useEffect(() => applyTextSize(config.textSize), [config.textSize]);
 
   // ModPack/Explore stay mounted after the first visit and are only hidden on leave.
   // Coming from a normal tab, a kept-alive tab is shown once that tab's exit animation ends.
+  // Pages change behind the sweep, so they do not fade as well.
+  const pageVariants = m.reduced ? m.page : INSTANT_PAGE;
   const [mountedKeepAlive, setMountedKeepAlive] = React.useState<string[]>(() => nextMountedTabs([], contentTab));
   const [prevContentTab, setPrevContentTab] = React.useState(contentTab);
   const [presenceSettled, setPresenceSettled] = React.useState(true);
@@ -439,11 +446,10 @@ function LauncherAppShellImpl({
   
   React.useEffect(() => {
     preloadTabs();
+    // Library and Install load their lists in the background, before the first visit.
+    const timer = setTimeout(() => setMountedKeepAlive((mounted) => KEEP_ALIVE_TABS.reduce<string[]>(nextMountedTabs, mounted)), 2500);
+    return () => clearTimeout(timer);
   }, []);
-
-  React.useEffect(() => {
-    if (settingsDialogOpen) setShouldRenderSettingsDialog(true);
-  }, [settingsDialogOpen]);
 
   // Install/export progress renders as a toast entry (same portal, stacking,
   // and gutter spacing as notification toasts) instead of a blocking modal —
@@ -606,7 +612,7 @@ function LauncherAppShellImpl({
                 animate={{ scale: 1, opacity: 1 }}
                 transition={m.reduced ? { duration: 0.12 } : { type: "spring", stiffness: 400, damping: 20, delay: 0.06 }}
                 className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                style={{ backgroundColor: `${accent}1f`, color: accent }}
+                style={{ backgroundColor: `${tint(accent, "1f")}`, color: accent }}
               >
                 {renderIcon()}
               </motion.div>
@@ -652,24 +658,28 @@ function LauncherAppShellImpl({
         <div className="relative z-30">
         <LauncherAppTitleBar
           colors={colors} titleBarColors={titleBarColors} config={config} session={session} accounts={accounts} selectedInstance={selectedInstance} inboxOpen={inboxOpen} setInboxOpen={setInboxOpen} announcements={announcements} userNotifications={userNotifications} unreadCount={unreadCount} setInvitations={setInvitations} setServerRefreshTrigger={setServerRefreshTrigger} setNotificationRefreshTrigger={setNotificationRefreshTrigger} accountDropdownOpen={accountDropdownOpen} setAccountDropdownOpen={setAccountDropdownOpen} t={t} selectAccount={selectAccount} removeAccountFromList={removeAccountFromList} setLoginDialogOpen={setLoginDialogOpen} setLinkCatIDOpen={setLinkCatIDOpen} handleLinkMicrosoft={handleLinkMicrosoft} handleLogout={handleLogout} updateConfig={updateConfig}
-          nav={<Sidebar colors={colors} onTabSelect={(tabId) => { if (tabId === "modpack") setSelectedInstance(null); }} />}
         />
         </div>
 
-        <div className="relative flex-1 flex flex-col overflow-hidden -mt-10">
+        <div className="relative flex-1 flex overflow-hidden -mt-10">
+          <Sidebar colors={colors} onTabSelect={(tabId) => { if (tabId === "modpack") setSelectedInstance(null); }} />
+          <div className="relative flex-1 min-w-0 flex">
           <main
             ref={mainRef}
-            className={`flex-1 overflow-y-auto overflow-x-hidden px-6 relative ${fullBleed ? "pt-3 pb-6" : "pt-13 pb-6"}`}
+            className={`isolate flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-6 relative ${fullBleed ? "pt-3 pb-6" : "pt-13 pb-6"}`}
           >
             <div className="h-full">
-              {/* Tab switch: quick fade-out, then the next page fades + rises 8px in (~250ms total).
+              {/* Tab switch: usePageSweep changes contentTab while its panel covers the page.
                   mode="wait" is required: the outgoing page must unmount (running its
                   fullBleed/immersive cleanup) before the incoming page mounts and sets its own.
                   The shared <main> scroller is reset in between so a page never opens mid-scroll. */}
+              {/* An exit that never finishes must not push a keep-alive tab down the page. */}
+              <div className={shownKeepAlive ? "hidden" : "h-full"}>
               <AnimatePresence mode="wait" onExitComplete={handlePresenceExitComplete}>
                 <motion.div
                   key={isKeepAliveTab(contentTab) ? "keep-alive" : contentTab}
-                  variants={m.page}
+                  data-page={isKeepAliveTab(contentTab) ? undefined : contentTab}
+                  variants={pageVariants}
                   {...m.states}
                   className={isKeepAliveTab(contentTab) ? undefined : "h-full"}
                 >
@@ -679,6 +689,31 @@ function LauncherAppShellImpl({
                     {contentTab === "servers" && <ServerMenu colors={colors} servers={servers} selectedServer={selectedServer} setSelectedServer={setSelectedServer} session={session} setActiveTab={setActiveTab} refreshTrigger={serverRefreshTrigger} language={config.language} config={config} updateConfig={updateConfig} setSettingsTab={setSettingsTab} />}
                     {contentTab === "admin" && isAdmin && adminToken && <AdminPanel colors={colors} adminToken={adminToken} language={config.language} />}
                     {contentTab === "about" && <About colors={colors} config={config} />}
+                    {contentTab === "settings" && (
+                      <div className="flex h-full min-h-0 flex-col gap-4">
+                        <h1 className="font-display text-2xl" style={{ color: colors.onSurface }}>{t("settings")}</h1>
+                        <div className="min-h-0 flex-1">
+                          <Settings
+                            config={config}
+                            updateConfig={updateConfig}
+                            colors={colors}
+                            setSettingsTab={setSettingsTab}
+                            settingsTab={settingsTab}
+                            handleBrowseJava={handleBrowseJava}
+                            handleBrowseMinecraftDir={handleBrowseMinecraftDir}
+                            session={session}
+                            accounts={accounts}
+                            handleLogout={handleLogout}
+                            selectAccount={selectAccount}
+                            removeAccount={removeAccountFromList}
+                            setLoginDialogOpen={setLoginDialogOpen}
+                            handleUnlink={handleUnlink}
+                            setLinkCatIDOpen={setLinkCatIDOpen}
+                            onLinkMicrosoft={handleLinkMicrosoft}
+                          />
+                        </div>
+                      </div>
+                    )}
                     {contentTab === "wardrobe" && (
                       <Wardrobe
                         colors={colors}
@@ -691,13 +726,14 @@ function LauncherAppShellImpl({
                   </PerfTab>
                 </motion.div>
               </AnimatePresence>
+              </div>
               <React.Suspense fallback={shownKeepAlive ? <TabLoadingFallback colors={colors} /> : null}>
                 {mountedKeepAlive.map((id) => {
                   const active = shownKeepAlive === id;
                   return (
-                    <div key={id} hidden={!active} className="h-full">
+                    <div key={id} hidden={!active} data-page={active ? id : undefined} className="h-full">
                       <TabActiveContext.Provider value={active}>
-                        <motion.div variants={m.page} initial="hidden" animate={active ? "show" : "hidden"} className="h-full">
+                        <motion.div variants={pageVariants} initial="hidden" animate={active ? "show" : "hidden"} className="h-full">
                           <PerfTab id={id}>
                             {id === "modpack" ? (
                               <ModPack colors={colors} config={config} setImportModpackOpen={setImportModpackOpen} setActiveTab={setActiveTab} setSettingsTab={setSettingsTab} onShowConfirm={handleShowConfirm} isActive={shownKeepAlive === "modpack"} selectedInstance={selectedInstance} setSelectedInstance={setSelectedInstance} selectedServer={selectedServer} session={session} updateConfig={updateConfig} language={config.language} handleRepair={handleRepair} />
@@ -713,33 +749,11 @@ function LauncherAppShellImpl({
               </React.Suspense>
             </div>
           </main>
+            <div id={PAGE_OVERLAY_ID} className="pointer-events-none absolute inset-x-0 bottom-0 top-10 z-20" />
+            {sweep}
+          </div>
         </div>
       </div>
-
-      {shouldRenderSettingsDialog && (
-        <React.Suspense fallback={settingsDialogOpen ? <TabLoadingFallback colors={colors} /> : null}>
-          <SettingsDialog
-            isOpen={settingsDialogOpen}
-            onClose={onCloseSettingsDialog}
-            config={config}
-            updateConfig={updateConfig}
-            colors={colors}
-            setSettingsTab={setSettingsTab}
-            settingsTab={settingsTab}
-            handleBrowseJava={handleBrowseJava}
-            handleBrowseMinecraftDir={handleBrowseMinecraftDir}
-            session={session}
-            accounts={accounts}
-            handleLogout={handleLogout}
-            selectAccount={selectAccount}
-            removeAccount={removeAccountFromList}
-            setLoginDialogOpen={setLoginDialogOpen}
-            handleUnlink={handleUnlink}
-            setLinkCatIDOpen={setLinkCatIDOpen}
-            onLinkMicrosoft={handleLinkMicrosoft}
-          />
-        </React.Suspense>
-      )}
 
     </>
   );

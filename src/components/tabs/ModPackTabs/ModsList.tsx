@@ -1,3 +1,4 @@
+import { tint } from "../../../lib/utils";
 import React, { useState, useEffect } from "react";
 import { Portal } from "../../ui/Portal";
 import { AnimatePresence, motion } from "framer-motion";
@@ -5,10 +6,11 @@ import { useMotionPreset } from "../../../lib/motion";
 import { Icons } from "../../ui/Icons";
 import { Skeleton } from "../../ui/Skeleton";
 import { LazyModItem, MOD_ROW_GRID, MOD_ROW_GRID_LOCK } from "./LazyModItem";
-import { bulkBarVariants, formatSize } from "./helpers";
+import { bulkBarVariants, formatSize, stableFileName } from "./helpers";
 import type { ModInfo } from "./types";
 import { playClick } from "../../../lib/sounds";
 import { useTranslation } from "../../../hooks/useTranslation";
+import { useContentUpdates } from "../../../hooks/useContentUpdates";
 import { runBulkDelete, type DeleteResult } from "../../../lib/bulkDelete";
 
 
@@ -167,6 +169,7 @@ export function ModsList({
         (page - 1) * MODS_PER_PAGE,
         page * MODS_PER_PAGE
     );
+    const hasUpdate = useContentUpdates(instanceId, "mod", isLoading ? [] : paginatedMods, minecraftVersion, loader);
 
     const allSelected = selectedFilenames.size === filteredMods.length && filteredMods.length > 0;
     const rowGrid = onToggleLock ? MOD_ROW_GRID_LOCK : MOD_ROW_GRID;
@@ -177,22 +180,22 @@ export function ModsList({
                 "--ghost-fg": colors.onSurfaceVariant,
                 "--ghost-hover-fg": colors.onSurface,
                 "--ghost-hover-bg": colors.surfaceContainerHighest,
-                "--search-ring": colors.secondary + "55",
+                "--search-ring": tint(colors.secondary, "55"),
             } as React.CSSProperties}
         >
             {/* Toolbar: search · selection actions · pager · refresh · install */}
-            <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div className="sticky top-(--content-stick,0px) z-10 -mt-3 flex flex-wrap items-center gap-2 py-3" style={{ backgroundColor: colors.surface }}>
                 <div
-                    className="h-10 flex items-center gap-2 px-3 rounded-xl min-w-0 flex-1 basis-56 max-w-md transition-shadow focus-within:ring-2 focus-within:ring-(--search-ring)"
+                    className="h-11 flex items-center gap-2 px-3 rounded-xl min-w-0 flex-1 basis-56 max-w-md transition-shadow focus-within:ring-2 focus-within:ring-(--search-ring)"
                     style={{ backgroundColor: colors.surfaceContainerHighest }}
                 >
-                    <Icons.Search className="w-4 h-4 shrink-0" style={{ color: colors.onSurfaceVariant }} />
+                    <Icons.Search className="w-5 h-5 shrink-0" style={{ color: colors.onSurfaceVariant }} />
                     <input
                         type="text"
                         placeholder={t('search_mod_count' as any).replace('{count}', String(mods.length))}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="bg-transparent outline-none text-sm w-full placeholder:opacity-70 min-w-0"
+                        className="bg-transparent outline-none text-base w-full placeholder:opacity-70 min-w-0"
                         style={{ color: colors.onSurface }}
                     />
                 </div>
@@ -307,16 +310,16 @@ export function ModsList({
 
                 <div className="flex items-center gap-2 ml-auto shrink-0">
                     {totalPages > 1 && (
-                        <div className="h-10 flex items-center gap-0.5 px-1 rounded-xl" style={{ backgroundColor: colors.surfaceContainer }}>
+                        <div className="h-11 flex items-center gap-0.5 px-1 rounded-xl" style={{ backgroundColor: colors.surfaceContainer }}>
                             <button
                                 onClick={() => { playClick(); setPage(p => Math.max(1, p - 1)); }}
                                 disabled={page === 1}
                                 className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors disabled:opacity-40 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                                 title={t('previous')}
                             >
-                                <Icons.ChevronLeft className="w-4 h-4" />
+                                <Icons.ChevronLeft className="w-5 h-5" />
                             </button>
-                            <span className="px-1.5 text-sm font-medium tabular-nums whitespace-nowrap" style={{ color: colors.onSurface }}>
+                            <span className="px-1.5 text-base font-medium tabular-nums whitespace-nowrap" style={{ color: colors.onSurface }}>
                                 {page} / {totalPages}
                             </span>
                             <button
@@ -325,7 +328,7 @@ export function ModsList({
                                 className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors disabled:opacity-40 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                                 title={t('next')}
                             >
-                                <Icons.ChevronRight className="w-4 h-4" />
+                                <Icons.ChevronRight className="w-5 h-5" />
                             </button>
                         </div>
                     )}
@@ -333,31 +336,31 @@ export function ModsList({
                     {isServerManaged && !showLockInfo && (
                         <button
                             onClick={handleShowBanner}
-                            className="w-10 h-10 rounded-xl flex items-center justify-center transition-all hover:brightness-110 active:scale-95 shrink-0"
+                            className="w-11 h-11 rounded-xl flex items-center justify-center transition-all hover:brightness-110 active:scale-95 shrink-0"
                             style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
                             title={t('mod_lock_banner_title' as any)}
                         >
-                            <i className="fa-solid fa-question text-sm"></i>
+                            <i className="fa-solid fa-question text-base"></i>
                         </button>
                     )}
 
                     <button
                         onClick={() => { playClick(); onRefresh(); }}
                         disabled={isLoading}
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isLoading ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 active:scale-95'}`}
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${isLoading ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 active:scale-95'}`}
                         style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
                         title={t('refresh')}
                     >
-                        <i className={`fa-solid fa-rotate-right text-sm ${isLoading ? 'fa-spin' : ''}`}></i>
+                        <i className={`fa-solid fa-rotate-right text-base ${isLoading ? 'fa-spin' : ''}`}></i>
                     </button>
 
                     <button
                         onClick={() => { playClick(); onAddMod(); }}
-                        className="h-10 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95 whitespace-nowrap shrink-0"
+                        className="h-11 px-4 rounded-xl text-base font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95 whitespace-nowrap shrink-0"
                         style={{ backgroundColor: colors.secondary, color: "#111" }}
                         title={t('install_mod' as any)}
                     >
-                        <Icons.Add className="w-4 h-4" />
+                        <Icons.Add className="w-5 h-5" />
                         <span className="hidden sm:inline">{t('install_mod' as any)}</span>
                     </button>
                 </div>
@@ -370,24 +373,24 @@ export function ModsList({
                     variants={m.fadeIn}
                     {...m.states}
                     className="flex items-center gap-3 p-3 mb-3 rounded-xl"
-                    style={{ backgroundColor: `${colors.secondary}14`, color: colors.onSurface }}
+                    style={{ backgroundColor: `${tint(colors.secondary, "14")}`, color: colors.onSurface }}
                 >
                     <div
-                        className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                        style={{ backgroundColor: `${colors.secondary}26`, color: colors.secondary }}
+                        className="w-9 h-10 rounded-lg flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: `${tint(colors.secondary, "26")}`, color: colors.secondary }}
                     >
-                        <Icons.Lock className="w-4 h-4" />
+                        <Icons.Lock className="w-5 h-5" />
                     </div>
-                    <div className="text-sm flex-1 min-w-0">
+                    <div className="text-base flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 mb-0.5">
                             <p className="font-semibold">{t('mod_lock_banner_title' as any)}</p>
                             <button
                                 onClick={() => alert('เลือกไฟล์ที่ต้องการ (Checkbox) ด้านล่าง\nจากนั้นปุ่มดำเนินการ "ล็อก" และ "ปลดล็อก" จะปรากฏขึ้นบริเวณแถบเครื่องมือด้านบน')}
-                                className="h-6 px-2 rounded-md flex items-center gap-1.5 text-xs font-semibold transition-all hover:brightness-110"
+                                className="h-6 px-2 rounded-md flex items-center gap-1.5 text-sm font-semibold transition-all hover:brightness-110"
                                 style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurfaceVariant }}
                                 title="วิธีใช้งานระบบล็อกไฟล์"
                             >
-                                <i className="fa-solid fa-question text-xs"></i>
+                                <i className="fa-solid fa-question text-sm"></i>
                                 <span>วิธีใช้งาน</span>
                             </button>
                         </div>
@@ -399,7 +402,7 @@ export function ModsList({
                                     return (
                                         <>
                                             {parts[0]}
-                                            <i className="fa-solid fa-question text-xs inline-block mx-0.5"></i>
+                                            <i className="fa-solid fa-question text-sm inline-block mx-0.5"></i>
                                             {parts[1]}
                                         </>
                                     );
@@ -411,7 +414,7 @@ export function ModsList({
 
                     <button
                         onClick={handleHideBanner}
-                        className="h-9 px-3.5 rounded-lg flex items-center gap-2 text-sm font-semibold transition-all hover:brightness-110 shrink-0"
+                        className="h-10 px-3.5 rounded-lg flex items-center gap-2 text-base font-semibold transition-all hover:brightness-110 shrink-0"
                         style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
                         title={t('hide' as any)}
                     >
@@ -431,27 +434,27 @@ export function ModsList({
                     <p className="text-lg font-semibold" style={{ color: colors.onSurface }}>
                         {searchQuery ? t('no_mods_search' as any) : t('no_mods_instance' as any)}
                     </p>
-                    <p className="text-[13px] mt-1" style={{ color: colors.onSurfaceVariant }}>
+                    <p className="text-[15px] mt-1" style={{ color: colors.onSurfaceVariant }}>
                         {t('drag_jar_hint' as any)}
                     </p>
                     <button
                         onClick={() => { playClick(); onAddMod(); }}
-                        className="mt-5 h-10 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95"
+                        className="mt-5 h-11 px-4 rounded-xl text-base font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95"
                         style={{ backgroundColor: colors.secondary, color: "#111" }}
                     >
-                        <Icons.Add className="w-4 h-4" />
+                        <Icons.Add className="w-5 h-5" />
                         {t('install_mod' as any)}
                     </button>
                 </motion.div>
             ) : (
                 <div>
                     <div
-                        className={`${rowGrid} h-9 px-3 text-[13px] font-semibold select-none`}
+                        className={`${rowGrid} h-10 px-3 text-[15px] font-semibold select-none`}
                         style={{ color: colors.onSurfaceVariant }}
                     >
                         <button
                             onClick={() => handleSelectAll(filteredMods)}
-                            className="w-4.5 h-4.5 rounded-md flex items-center justify-center transition-all cursor-pointer border-[1.5px]"
+                            className="w-5 h-5 rounded-md flex items-center justify-center transition-all cursor-pointer border-[1.5px]"
                             style={{
                                 backgroundColor: allSelected ? colors.secondary : "transparent",
                                 borderColor: allSelected || selectedFilenames.size > 0 ? colors.secondary : colors.onSurfaceVariant
@@ -479,7 +482,7 @@ export function ModsList({
                     >
                         {(isLoading ? Array.from({ length: Math.min(paginatedMods.length > 0 ? paginatedMods.length : 12, 20) }) : paginatedMods).map((mod, index) => (
                             <ModListItemWrapper
-                                key={isLoading ? `skeleton-${index}` : ((mod as ModInfo)?.filename || `unknown-${index}`)}
+                                key={isLoading ? `skeleton-${index}` : stableFileName((mod as ModInfo)?.filename || `unknown-${index}`)}
                                 index={index}
                                 isLoading={isLoading}
                                 colors={colors}
@@ -501,8 +504,7 @@ export function ModsList({
                                     onUpdate={onUpdate}
                                     isUpdating={updatingFilenames?.has((mod as ModInfo)?.filename)}
                                     onSwitchVersion={onSwitchVersion}
-                                    instanceMcVersion={minecraftVersion}
-                                    instanceLoader={loader}
+                                    hasUpdate={mod ? hasUpdate(mod as ModInfo) : null}
                                 />
                             </ModListItemWrapper>
                         ))}
@@ -520,13 +522,13 @@ export function ModsList({
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
                                 disabled={page === 1}
-                                className="h-9 px-3 rounded-lg text-sm font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
+                                className="h-10 px-3 rounded-lg text-base font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                             >
-                                <Icons.ChevronLeft className="w-4 h-4" />
+                                <Icons.ChevronLeft className="w-5 h-5" />
                                 {t('previous')}
                             </button>
 
-                            <div className="px-3 min-w-20 text-center text-sm tabular-nums" style={{ color: colors.onSurfaceVariant }}>
+                            <div className="px-3 min-w-20 text-center text-base tabular-nums" style={{ color: colors.onSurfaceVariant }}>
                                 <span className="font-semibold" style={{ color: colors.onSurface }}>{page}</span>
                                 <span className="mx-1">/</span>
                                 <span>{totalPages}</span>
@@ -539,10 +541,10 @@ export function ModsList({
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
                                 disabled={page === totalPages}
-                                className="h-9 px-3 rounded-lg text-sm font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
+                                className="h-10 px-3 rounded-lg text-base font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                             >
                                 {t('next')}
-                                <Icons.ChevronRight className="w-4 h-4" />
+                                <Icons.ChevronRight className="w-5 h-5" />
                             </button>
                         </div>
                     </div>
@@ -566,13 +568,13 @@ function ModListItemWrapper({
     if (isLoading) {
         return (
             <div className="min-h-15 flex items-center gap-4 px-3 py-2 rounded-xl">
-                <Skeleton className="w-4.5 h-4.5 rounded-md" colors={colors} />
-                <Skeleton className="w-10 h-10 rounded-lg" colors={colors} />
+                <Skeleton className="w-5 h-5 rounded-md" colors={colors} />
+                <Skeleton className="w-11 h-11 rounded-lg" colors={colors} />
                 <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-1/3" colors={colors} />
+                    <Skeleton className="h-5 w-1/3" colors={colors} />
                     <Skeleton className="h-3 w-1/4" colors={colors} />
                 </div>
-                <Skeleton className="w-10 h-6 rounded-full" colors={colors} />
+                <Skeleton className="w-11 h-6 rounded-md" colors={colors} />
                 <Skeleton className="w-8 h-8 rounded-lg" colors={colors} />
             </div>
         );

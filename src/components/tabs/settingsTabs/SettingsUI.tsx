@@ -115,13 +115,13 @@ export function Toggle({ checked, onChange, colors, disabled, label }: {
             aria-label={label}
             disabled={disabled}
             onClick={() => onChange(!checked)}
-            className="relative w-12 h-7 rounded-full transition-colors duration-200 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="relative w-12 h-7 rounded-md transition-colors duration-200 shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             style={{ backgroundColor: checked ? colors.secondary : colors.outline }}
             whileTap={disabled ? undefined : m.pressable.whileTap}
         >
             {/* Spring thumb; the slight stretch on press reads as a physical switch. */}
             <motion.span
-                className="absolute top-1 left-1 w-5 h-5 rounded-full shadow transition-colors duration-200"
+                className="absolute top-1 left-1 w-5 h-5 rounded transition-colors duration-200"
                 style={{ backgroundColor: checked ? "#111" : "#fff" }}
                 initial={false}
                 animate={{ x: checked ? 20 : 0 }}

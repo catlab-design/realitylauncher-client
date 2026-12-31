@@ -1,13 +1,15 @@
+import { tint } from "../../../lib/utils";
 import React, { useState, useEffect } from "react";
 import { Portal } from "../../ui/Portal";
 import { AnimatePresence, motion } from "framer-motion";
 import { useMotionPreset } from "../../../lib/motion";
 import { Icons } from "../../ui/Icons";
 import { Skeleton } from "../../ui/Skeleton";
-import { bulkBarVariants, formatSize } from "./helpers";
+import { bulkBarVariants, formatSize, stableFileName } from "./helpers";
 import type { ContentItem, DatapackItem } from "./types";
 import { playClick } from "../../../lib/sounds";
 import { useTranslation } from "../../../hooks/useTranslation";
+import { useContentUpdates } from "../../../hooks/useContentUpdates";
 import { LazyContentItem, CONTENT_ROW_GRID } from "./LazyContentItem";
 import { runBulkDelete, type DeleteResult } from "../../../lib/bulkDelete";
 
@@ -82,6 +84,7 @@ export function ContentList({
         (page - 1) * ITEMS_PER_PAGE,
         page * ITEMS_PER_PAGE
     );
+    const hasUpdate = useContentUpdates(instanceId, contentType, isLoading ? [] : paginatedItems, minecraftVersion, loader);
 
     const labels = {
         resourcepack: { title: t('resourcepacks'), addLabel: t('install_resourcepack' as any) },
@@ -142,22 +145,22 @@ export function ContentList({
                 "--ghost-fg": colors.onSurfaceVariant,
                 "--ghost-hover-fg": colors.onSurface,
                 "--ghost-hover-bg": colors.surfaceContainerHighest,
-                "--search-ring": colors.secondary + "55",
+                "--search-ring": tint(colors.secondary, "55"),
             } as React.CSSProperties}
         >
             {/* Toolbar: search · selection actions · pager · refresh · install */}
-            <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div className="sticky top-(--content-stick,0px) z-10 -mt-3 flex flex-wrap items-center gap-2 py-3" style={{ backgroundColor: colors.surface }}>
                 <div
-                    className="h-10 flex items-center gap-2 px-3 rounded-xl min-w-0 flex-1 basis-56 max-w-md transition-shadow focus-within:ring-2 focus-within:ring-(--search-ring)"
+                    className="h-11 flex items-center gap-2 px-3 rounded-xl min-w-0 flex-1 basis-56 max-w-md transition-shadow focus-within:ring-2 focus-within:ring-(--search-ring)"
                     style={{ backgroundColor: colors.surfaceContainerHighest }}
                 >
-                    <Icons.Search className="w-4 h-4 shrink-0" style={{ color: colors.onSurfaceVariant }} />
+                    <Icons.Search className="w-5 h-5 shrink-0" style={{ color: colors.onSurfaceVariant }} />
                     <input
                         type="text"
                         placeholder={(t('search_content_placeholder' as any) as string).replace('{type}', labels[contentType].title)}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="bg-transparent outline-none text-sm w-full placeholder:opacity-70 min-w-0"
+                        className="bg-transparent outline-none text-base w-full placeholder:opacity-70 min-w-0"
                         style={{ color: colors.onSurface }}
                     />
                 </div>
@@ -250,16 +253,16 @@ export function ContentList({
 
                 <div className="flex items-center gap-2 ml-auto shrink-0">
                     {totalPages > 1 && (
-                        <div className="h-10 flex items-center gap-0.5 px-1 rounded-xl" style={{ backgroundColor: colors.surfaceContainer }}>
+                        <div className="h-11 flex items-center gap-0.5 px-1 rounded-xl" style={{ backgroundColor: colors.surfaceContainer }}>
                             <button
                                 onClick={() => { playClick(); setPage(p => Math.max(1, p - 1)); }}
                                 disabled={page === 1}
                                 className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors disabled:opacity-40 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                                 title={t('previous')}
                             >
-                                <Icons.ChevronLeft className="w-4 h-4" />
+                                <Icons.ChevronLeft className="w-5 h-5" />
                             </button>
-                            <span className="px-1.5 text-sm font-medium tabular-nums whitespace-nowrap" style={{ color: colors.onSurface }}>
+                            <span className="px-1.5 text-base font-medium tabular-nums whitespace-nowrap" style={{ color: colors.onSurface }}>
                                 {page} / {totalPages}
                             </span>
                             <button
@@ -268,7 +271,7 @@ export function ContentList({
                                 className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors disabled:opacity-40 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                                 title={t('next')}
                             >
-                                <Icons.ChevronRight className="w-4 h-4" />
+                                <Icons.ChevronRight className="w-5 h-5" />
                             </button>
                         </div>
                     )}
@@ -276,20 +279,20 @@ export function ContentList({
                     <button
                         onClick={() => { playClick(); onRefresh && onRefresh(); }}
                         disabled={isLoading}
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all shrink-0 ${isLoading ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 active:scale-95'}`}
+                        className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all shrink-0 ${isLoading ? 'opacity-50 cursor-not-allowed' : 'hover:brightness-110 active:scale-95'}`}
                         style={{ backgroundColor: colors.surfaceContainerHighest, color: colors.onSurface }}
                         title={t('refresh')}
                     >
-                        <i className={`fa-solid fa-rotate-right text-sm ${isLoading ? 'fa-spin' : ''}`}></i>
+                        <i className={`fa-solid fa-rotate-right text-base ${isLoading ? 'fa-spin' : ''}`}></i>
                     </button>
 
                     <button
                         onClick={() => { playClick(); onAddContent(); }}
-                        className="h-10 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95 whitespace-nowrap shrink-0"
+                        className="h-11 px-4 rounded-xl text-base font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95 whitespace-nowrap shrink-0"
                         style={{ backgroundColor: colors.secondary, color: "#111" }}
                         title={labels[contentType].addLabel}
                     >
-                        <Icons.Add className="w-4 h-4" />
+                        <Icons.Add className="w-5 h-5" />
                         <span className="hidden sm:inline">{labels[contentType].addLabel}</span>
                     </button>
                 </div>
@@ -307,22 +310,22 @@ export function ContentList({
                     </p>
                     <button
                         onClick={() => { playClick(); onAddContent(); }}
-                        className="mt-5 h-10 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95"
+                        className="mt-5 h-11 px-4 rounded-xl text-base font-semibold flex items-center gap-2 transition-all hover:brightness-105 active:scale-95"
                         style={{ backgroundColor: colors.secondary, color: "#111" }}
                     >
-                        <Icons.Add className="w-4 h-4" />
+                        <Icons.Add className="w-5 h-5" />
                         {labels[contentType].addLabel}
                     </button>
                 </motion.div>
             ) : (
                 <div>
                     <div
-                        className={`${CONTENT_ROW_GRID} h-9 px-3 text-[13px] font-semibold select-none`}
+                        className={`${CONTENT_ROW_GRID} h-10 px-3 text-[15px] font-semibold select-none`}
                         style={{ color: colors.onSurfaceVariant }}
                     >
                         <button
                             onClick={() => handleSelectAll(filteredItems)}
-                            className="w-4.5 h-4.5 rounded-md flex items-center justify-center transition-all cursor-pointer border-[1.5px]"
+                            className="w-5 h-5 rounded-md flex items-center justify-center transition-all cursor-pointer border-[1.5px]"
                             style={{
                                 backgroundColor: allSelected ? colors.secondary : "transparent",
                                 borderColor: allSelected || selectedFilenames.size > 0 ? colors.secondary : colors.onSurfaceVariant,
@@ -354,7 +357,7 @@ export function ContentList({
                         className="space-y-0.5"
                     >
                         {(isLoading ? Array.from({ length: 5 }) : paginatedItems).map((item, index) => {
-                            let key = item ? ((item as any).filename + index) : `skeleton-${index}`;
+                            let key = item ? `${(item as any).worldName || ""}/${stableFileName((item as any).filename)}` : `skeleton-${index}`;
                             let content = null;
 
                             if (item) {
@@ -378,7 +381,7 @@ export function ContentList({
                                         onUpdate={onUpdate}
                                         isUpdating={updatingFilenames?.has((item as ContentItem).filename)}
                                         onSwitchVersion={onSwitchVersion}
-                                        instanceMcVersion={minecraftVersion}
+                                        hasUpdate={hasUpdate(item as ContentItem | DatapackItem)}
                                     />
                                 );
                             }
@@ -409,13 +412,13 @@ export function ContentList({
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
                                 disabled={page === 1}
-                                className="h-9 px-3 rounded-lg text-sm font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
+                                className="h-10 px-3 rounded-lg text-base font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                             >
-                                <Icons.ChevronLeft className="w-4 h-4" />
+                                <Icons.ChevronLeft className="w-5 h-5" />
                                 {t('previous')}
                             </button>
 
-                            <div className="px-3 min-w-20 text-center text-sm tabular-nums" style={{ color: colors.onSurfaceVariant }}>
+                            <div className="px-3 min-w-20 text-center text-base tabular-nums" style={{ color: colors.onSurfaceVariant }}>
                                 <span className="font-semibold" style={{ color: colors.onSurface }}>{page}</span>
                                 <span className="mx-1">/</span>
                                 <span>{totalPages}</span>
@@ -428,10 +431,10 @@ export function ContentList({
                                     window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
                                 disabled={page === totalPages}
-                                className="h-9 px-3 rounded-lg text-sm font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
+                                className="h-10 px-3 rounded-lg text-base font-medium disabled:opacity-40 transition-colors flex items-center gap-1.5 text-(--ghost-hover-fg) enabled:hover:bg-(--ghost-hover-bg)"
                             >
                                 {t('next')}
-                                <Icons.ChevronRight className="w-4 h-4" />
+                                <Icons.ChevronRight className="w-5 h-5" />
                             </button>
                         </div>
                     </div>
@@ -455,13 +458,13 @@ function ContentListItemWrapper({
     if (isLoading) {
         return (
             <div className="min-h-15 flex items-center gap-4 px-3 py-2 rounded-xl">
-                <Skeleton className="w-4.5 h-4.5 rounded-md" colors={colors} />
-                <Skeleton className="w-10 h-10 rounded-lg" colors={colors} />
+                <Skeleton className="w-5 h-5 rounded-md" colors={colors} />
+                <Skeleton className="w-11 h-11 rounded-lg" colors={colors} />
                 <div className="flex-1 space-y-2">
-                    <Skeleton className="h-4 w-1/3" colors={colors} />
+                    <Skeleton className="h-5 w-1/3" colors={colors} />
                     <Skeleton className="h-3 w-1/4" colors={colors} />
                 </div>
-                <Skeleton className="w-10 h-6 rounded-full" colors={colors} />
+                <Skeleton className="w-11 h-6 rounded-md" colors={colors} />
                 <Skeleton className="w-8 h-8 rounded-lg" colors={colors} />
             </div>
         );

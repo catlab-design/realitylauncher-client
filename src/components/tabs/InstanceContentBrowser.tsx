@@ -81,15 +81,24 @@ function rememberSearch(key: string, entry: SearchCacheEntry) {
     }
 }
 
-const initialSearchParams = (contentType: ContentType): SearchParams => ({
+/** Filters the browser opens with: only what this instance can actually run. Quilt also runs Fabric mods. */
+function instanceFilters(instance: { minecraftVersion?: string; loader?: string }) {
+    const loader = instance.loader?.toLowerCase();
+    return {
+        versions: instance.minecraftVersion ? [instance.minecraftVersion] : [],
+        loaders: !loader || loader === "vanilla" ? [] : loader === "quilt" ? ["quilt", "fabric"] : [loader],
+    };
+}
+
+const initialSearchParams = (contentType: ContentType, filters: ReturnType<typeof instanceFilters>): SearchParams => ({
     query: "",
     page: 1,
     contentType,
     sortBy: "relevance",
     viewCount: 20,
     contentSource: CONTENT_SOURCES.MODRINTH,
-    mcVersionFilters: [],
-    loaderFilters: [],
+    mcVersionFilters: filters.versions,
+    loaderFilters: filters.loaders,
     categoryFilters: [],
     environmentFilters: [],
 });
@@ -126,8 +135,8 @@ export function InstanceContentBrowser({
     const [contentType, setContentType] = useState<ContentType>(initialContentType);
     const [contentSource, setContentSource] = useState<ContentSource>(CONTENT_SOURCES.MODRINTH);
 
-    const [mcVersionFilters, setMcVersionFilters] = useState<string[]>([]);
-    const [loaderFilters, setLoaderFilters] = useState<string[]>([]);
+    const [mcVersionFilters, setMcVersionFilters] = useState<string[]>(() => instanceFilters(instance).versions);
+    const [loaderFilters, setLoaderFilters] = useState<string[]>(() => instanceFilters(instance).loaders);
     const [categoryFilters, setCategoryFilters] = useState<string[]>([]);
     const [environmentFilters, setEnvironmentFilters] = useState<string[]>([]);
 
@@ -137,10 +146,10 @@ export function InstanceContentBrowser({
     const [viewCount, setViewCount] = useState(20);
 
     const [results, setResults] = useState<ModrinthProject[]>(
-        () => freshCached(searchKey(initialSearchParams(initialContentType)))?.results || []
+        () => freshCached(searchKey(initialSearchParams(initialContentType, instanceFilters(instance))))?.results || []
     );
     const [totalHits, setTotalHits] = useState(
-        () => freshCached(searchKey(initialSearchParams(initialContentType)))?.totalHits || 0
+        () => freshCached(searchKey(initialSearchParams(initialContentType, instanceFilters(instance))))?.totalHits || 0
     );
     const [isLoading, setIsLoading] = useState(false);
 
@@ -233,6 +242,7 @@ export function InstanceContentBrowser({
     }, [loadInstalledContent]);
 
     const loadProjects = async (query?: string, overridePage?: number, force = false) => {
+        const activeLoaders = contentType === "mod" ? loaderFilters : [];
         const params: SearchParams = {
             query: query !== undefined ? query : searchQuery,
             page: overridePage !== undefined ? overridePage : page,
@@ -273,7 +283,7 @@ export function InstanceContentBrowser({
 
                 // CurseForge only takes a single game version + loader: use the first selection.
                 const cfVersion = mcVersionFilters[0];
-                const cfLoader = loaderFilters[0];
+                const cfLoader = activeLoaders[0];
                 const result = await window.api?.curseforgeSearch?.({
                     query: params.query,
                     projectType: contentType,
@@ -298,7 +308,7 @@ export function InstanceContentBrowser({
             } else {
                 const facets: string[][] = [];
                 if (mcVersionFilters.length) facets.push(mcVersionFilters.map(v => `versions:${v}`));
-                if (loaderFilters.length) facets.push(loaderFilters.map(l => `categories:${l}`));
+                if (activeLoaders.length) facets.push(activeLoaders.map(l => `categories:${l}`));
                 if (categoryFilters.length) facets.push(categoryFilters.map(c => `categories:${c}`));
                 if (environmentFilters.includes("client")) {
                     facets.push(["client_side:required", "client_side:optional"]);
@@ -342,9 +352,15 @@ export function InstanceContentBrowser({
     };
 
     const isFirstFilterLoadRef = useRef(true);
+    const catalogueRef = useRef(`${contentSource}:${contentType}`);
     useEffect(() => {
-        if (isFirstFilterLoadRef.current) {
+        const catalogue = `${contentSource}:${contentType}`;
+        const switched = catalogueRef.current !== catalogue;
+        catalogueRef.current = catalogue;
+        // Switching tab or source is one deliberate click; only filter changes are debounced.
+        if (isFirstFilterLoadRef.current || switched) {
             isFirstFilterLoadRef.current = false;
+            if (filterDebounceRef.current) clearTimeout(filterDebounceRef.current);
             loadProjects();
             return;
         }
@@ -370,10 +386,12 @@ export function InstanceContentBrowser({
             setPreviewProject(null);
             return;
         }
+        // While loading, `results` still belongs to the previous tab or query.
+        if (isLoading) return;
         const previewId = previewProject?.project_id ?? null;
         const stillExists = previewId && results.some((p) => p.project_id === previewId);
         if (!stillExists) handleSelectProject(results[0]);
-    }, [results, previewProject]);
+    }, [results, previewProject, isLoading]);
 
     const fetchFullProjectDetails = async (project: ModrinthProject) => {
         if (!project.project_id) return;

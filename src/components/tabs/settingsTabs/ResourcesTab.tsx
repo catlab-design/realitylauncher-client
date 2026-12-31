@@ -4,6 +4,7 @@ import type { LauncherConfig } from "../../../types/launcher";
 import type { SettingsTabProps } from "./AccountTab";
 import { useTranslation } from "../../../hooks/useTranslation";
 import { SettingsPage, SettingsSection, SettingsRow, fieldClass, fieldStyle, buttonClass, buttonStyle, primaryButtonStyle } from "./SettingsUI";
+import { SpeedLimitRow } from "./ConnectionRows";
 
 export function ResourcesTab({ config, updateConfig, colors, handleBrowseMinecraftDir }: SettingsTabProps & { handleBrowseMinecraftDir?: () => void | Promise<void> }) {
     const windowApi = (window as any).api;
@@ -40,7 +41,7 @@ export function ResourcesTab({ config, updateConfig, colors, handleBrowseMinecra
     };
 
     return (
-        <SettingsPage title={t('tab_resources')} colors={colors}>
+        <SettingsPage title={t('tab_files')} colors={colors}>
             <SettingsSection colors={colors}>
                 {}
                 <SettingsRow
@@ -146,6 +147,8 @@ export function ResourcesTab({ config, updateConfig, colors, handleBrowseMinecra
                         {config.maxConcurrentDownloads}
                     </span>
                 </SettingsRow>
+
+                <SpeedLimitRow config={config} updateConfig={updateConfig} colors={colors} />
             </SettingsSection>
         </SettingsPage>
     );

@@ -5,13 +5,140 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Reality Launcher</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- The splash is complete in this file, so it shows before any script, style sheet or font has loaded.
+       Never add a remote style sheet here: it would hold back the first paint. -->
+  <style>
+    @font-face { font-family: "Splash"; font-weight: 400; src: url("./node_modules/@fontsource/kanit/files/kanit-latin-400-normal.woff2") format("woff2"); }
+    @font-face { font-family: "Splash"; font-weight: 600; src: url("./node_modules/@fontsource/kanit/files/kanit-latin-600-normal.woff2") format("woff2"); }
+    body { margin: 0; }
+    #splash { position: fixed; inset: 0; z-index: 9999; overflow: hidden; background: #111; color: #111; font: 400 16px/1.5 "Splash", sans-serif; user-select: none; -webkit-user-select: none; cursor: default; }
+    #splash * { box-sizing: border-box; margin: 0; }
+    #splash > * { position: absolute; }
+    #splash > :not(button) { pointer-events: none; }
+    #splash .s-yellow { left: 50%; top: 50%; background: #ffd926; clip-path: polygon(50% 0, 100% 22.2%, 100% 77.8%, 50% 100%, 0 77.8%, 0 22.2%); }
+    #splash .s-logo { right: -6px; top: 22px; width: 200px; overflow: visible; }
+    #splash .s-title { left: 24px; right: 24px; bottom: 24px; display: flex; align-items: flex-end; justify-content: space-between; }
+    #splash .s-title b { font-size: 40px; font-weight: 600; line-height: 1.05; }
+    #splash .s-ready { left: 24px; bottom: 24px; }
+    #splash .s-ready b { display: block; font-size: 28px; font-weight: 600; line-height: 1.25; }
+    #splash .s-title, #splash .s-ready, #splash .s-white { opacity: 0; }
+    #splash button { right: 8px; top: 8px; width: 32px; height: 32px; padding: 10px; border: 0; background: none; color: #fff; }
+    #splash button svg { display: block; }
+    #splash button:hover { background: rgba(128, 128, 128, 0.25); }
+    #splash .s-bar { left: 0; right: 0; bottom: 0; height: 4px; background: #ffd926; transform: scaleX(0); transform-origin: left; }
+    #splash .s-white { inset: 0; background: #fff; }
+  </style>
 </head>
 
 <body>
+  <div id="splash" data-tauri-drag-region>
+    <div class="s-yellow"></div>
+    <!-- The logo from r.svg as straight lines, so that its edges can be drawn. -->
+    <svg class="s-logo" viewBox="252 203 776 872" aria-hidden="true">
+      <g class="s-face" opacity="0">
+        <path fill="#fbfbfb" d="M640 203 1028 397V882L640 1075 252 882V397Z" />
+        <path class="s-right" fill="#fbfbfb" d="M1028 397 640 588V1075L1028 882Z" />
+        <path class="s-left" fill="#e4e4e4" d="M252 397 640 588V1075L252 882Z" />
+      </g>
+      <g class="s-stroke" fill="none" stroke="#fbfbfb" stroke-width="15" stroke-linejoin="round" stroke-dasharray="100" stroke-dashoffset="100">
+        <path class="s-outline" pathLength="100" d="M640 1075 252 882V397L640 203 1028 397V882Z" />
+        <path class="s-edge" pathLength="100" d="M252 397 640 588" />
+        <path class="s-edge" pathLength="100" d="M640 1075V588" />
+      </g>
+    </svg>
+    <div class="s-title"><b>Reality<br />Launcher</b><span>%VITE_APP_VERSION%</span></div>
+    <div class="s-ready" aria-hidden="true"><b>Reality Launcher</b>%VITE_APP_VERSION%</div>
+    <button type="button" aria-label="Close" onclick="window.__TAURI_INTERNALS__?.invoke('window_close')">
+      <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 1 11 11M11 1 1 11" /></svg>
+    </button>
+    <div class="s-bar"></div>
+    <div class="s-white"></div>
+  </div>
+
+  <script>
+    // Draws the logo on black, opens into the yellow title, then zooms into the cube until its faces look like
+    // banner.png. The launcher loads meanwhile and calls __splash.open() when it is ready.
+    (() => {
+      const root = document.getElementById("splash");
+      const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+      const play = (name, frames, delay, duration, easing = "ease-out") =>
+        root.querySelectorAll(name).forEach((el) => el.animate(frames, { delay, duration, easing, fill: "both" }));
+
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const { innerWidth: w, innerHeight: h } = window;
+      const width = 200, height = (200 * 872) / 776;
+      const move = (x, y, scale) => `translate(${x - (w + 6 - width / 2)}px, ${y - (22 + height / 2)}px) scale(${scale})`;
+      const small = move(w / 2, h / 2, 104 / width);
+
+      if (calm) {
+        root.querySelector(".s-face").setAttribute("opacity", 1);
+        root.querySelector(".s-logo").style.transform = small;
+      } else {
+        const inOut = "cubic-bezier(0.77, 0, 0.18, 1)";
+        // Where the three faces meet once the cube fills the window.
+        const corner = { x: w * 0.515, y: h * 0.55 };
+        const zoom = (Math.max((corner.y + corner.x * 0.5) / 382, corner.x / 388) * 1.1 * 776) / width;
+        const filled = move(corner.x, corner.y + (51 / 872) * height * zoom, zoom);
+
+        const yellow = root.querySelector(".s-yellow");
+        const radius = Math.hypot(w, h);
+        yellow.style.cssText = `width:${radius * 1.78}px;height:${radius * 2}px;margin:${-radius}px 0 0 ${-radius * 0.89}px`;
+        play(".s-yellow", { transform: ["scale(0)", "scale(1)"] }, 950, 600, inOut);
+
+        play(".s-logo", [
+          { transform: small, offset: 0 },
+          { transform: small, offset: 950 / 2450, easing: inOut },
+          { transform: "none", offset: 1550 / 2450 },
+          { transform: "none", offset: 1850 / 2450, easing: inOut },
+          { transform: filled, offset: 1 },
+        ], 0, 2450, "linear");
+        play(".s-outline", { strokeDashoffset: [100, 0] }, 0, 600, "ease-in-out");
+        play(".s-edge", { strokeDashoffset: [100, 0] }, 400, 350);
+        play(".s-face", { opacity: [0, 1] }, 700, 200);
+        play(".s-stroke", { opacity: [1, 0] }, 750, 200);
+        play(".s-left", { fill: ["#e4e4e4", "#c8c8c8"] }, 2000, 400);
+        play(".s-right", { fill: ["#fbfbfb", "#ececec"] }, 2000, 400);
+        play(".s-title", [
+          { opacity: 0, transform: "translateY(14px)", offset: 0 },
+          { opacity: 1, transform: "none", offset: 0.46 },
+          { opacity: 1, transform: "none", offset: 0.77 },
+          { opacity: 0, transform: "none", offset: 1 },
+        ], 1350, 650, "linear");
+        play(".s-ready", { opacity: [0, 1], transform: ["translateY(10px)", "none"] }, 2250, 250);
+        play("button", { color: ["#fff", "#111"] }, 1300, 1);
+        play(".s-bar", { transform: ["scaleX(0)", "scaleX(1)"] }, 0, 1850, "linear");
+        play(".s-bar", { backgroundColor: ["#ffd926", "#111", "#111", "#ffd926"], offset: [0, 0.01, 0.99, 1] }, 1300, 850, "linear");
+      }
+
+      const shown = wait(calm ? 600 : 2700);
+      let opened = false;
+      const leave = async (enlarge, skip) => {
+        if (opened) return;
+        opened = true;
+        if (!skip) await shown;
+        play(".s-white", { opacity: [0, 1] }, 0, skip ? 0 : 250);
+        await wait(skip ? 0 : 270);
+        await Promise.race([Promise.resolve(enlarge?.()).catch(() => {}), wait(2000)]);
+        // Showing the first page blocks for a moment; fade only once it has painted.
+        const painted = new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await wait(skip ? 0 : 150);
+        await Promise.race([painted, wait(500)]);
+        root.style.pointerEvents = "none";
+        root.querySelector("button").remove();
+        root.animate({ opacity: [1, 0] }, { duration: skip ? 0 : 1100, delay: skip ? 0 : 100, easing: "ease-in-out", fill: "both" });
+        await wait(skip ? 0 : 1250);
+        root.remove();
+      };
+
+      window.__splash = {
+        // The heavy script starts after the logo is drawn, so it cannot make the lines stutter.
+        drawn: wait(calm ? 0 : 750),
+        open: leave,
+      };
+      // The launcher never answered: uncover whatever error it shows.
+      setTimeout(leave, 30000);
+    })();
+  </script>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

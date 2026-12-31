@@ -1,8 +1,8 @@
 import toast from "react-hot-toast";
 import type { SettingsTabProps } from "./AccountTab";
 import { useTranslation } from "../../../hooks/useTranslation";
-import { Icons } from "../../ui/Icons";
-import { SettingsPage, SettingsSection, SettingsRow, Toggle, Segmented, fieldClass, fieldStyle } from "./SettingsUI";
+import { SettingsPage, SettingsSection, SettingsRow, Toggle } from "./SettingsUI";
+import { UpdateSections } from "./UpdateSections";
 
 export function LauncherTab({ config, updateConfig, colors }: SettingsTabProps) {
     const windowApi = (window as any).api;
@@ -10,90 +10,64 @@ export function LauncherTab({ config, updateConfig, colors }: SettingsTabProps) 
 
     return (
         <SettingsPage title={t("launcher_settings")} colors={colors}>
-            <SettingsSection colors={colors}>
-                <SettingsRow title={t("fullscreen")} description={t("fullscreen_desc")} colors={colors}>
-                    <Toggle
-                        checked={!!config.fullscreen}
-                        label={t("fullscreen")}
-                        colors={colors}
-                        onChange={async () => {
-                            if (!windowApi) {
-                                toast.error(t("electron_required"));
-                                return;
-                            }
-                            await windowApi.windowMaximize();
-                            const isMaximized = await windowApi.windowIsMaximized();
-                            updateConfig({ fullscreen: isMaximized });
-                        }}
-                    />
-                </SettingsRow>
+            <UpdateSections config={config} updateConfig={updateConfig} colors={colors} />
 
-                <SettingsRow
-                    title={t("window_size")}
-                    description={t("window_size_desc")}
-                    colors={colors}
-                    below={!config.windowAuto ? (
-                        <div className="flex gap-3">
-                            <div className="flex-1">
-                                <label className="text-sm font-medium mb-1.5 block" style={{ color: colors.onSurfaceVariant }}>{t("width")}</label>
-                                <input
-                                    type="number"
-                                    value={config.windowWidth}
-                                    onChange={(e) => updateConfig({ windowWidth: Number(e.target.value) })}
-                                    className={`${fieldClass} w-full`}
-                                    style={fieldStyle(colors)}
-                                />
-                            </div>
-                            <div className="flex-1">
-                                <label className="text-sm font-medium mb-1.5 block" style={{ color: colors.onSurfaceVariant }}>{t("height")}</label>
-                                <input
-                                    type="number"
-                                    value={config.windowHeight}
-                                    onChange={(e) => updateConfig({ windowHeight: Number(e.target.value) })}
-                                    className={`${fieldClass} w-full`}
-                                    style={fieldStyle(colors)}
-                                />
-                            </div>
-                        </div>
-                    ) : undefined}
-                >
-                    <span className="text-sm font-medium" style={{ color: colors.onSurfaceVariant }}>{t("auto")}</span>
-                    <Toggle
-                        checked={!!config.windowAuto}
-                        label={t("auto")}
+            <SettingsSection title={t("launcher_display")} colors={colors}>
+                {/* One card, hairline dividers. */}
+                <div className="grid gap-px overflow-hidden rounded-xl *:rounded-none" style={{ backgroundColor: colors.outlineVariant }}>
+                    <SettingsRow
                         colors={colors}
-                        onChange={() => updateConfig({ windowAuto: !config.windowAuto })}
-                    />
-                </SettingsRow>
-
-                <SettingsRow
-                    title={t("close_on_launch")}
-                    description={t("close_on_launch_desc")}
-                    colors={colors}
-                    below={
-                        <Segmented
-                            value={config.closeOnLaunch as string}
+                        title={t('performance_mode')}
+                        description={t('performance_mode_desc')}
+                    >
+                        <Toggle
+                            checked={!!config.performanceMode}
+                            label={t('performance_mode')}
                             colors={colors}
-                            options={[
-                                { value: "keep-open", label: t("keep_open") },
-                                { value: "hide-reopen", label: t("hide_reopen") },
-                                { value: "close", label: t("close_launcher") },
-                            ]}
-                            onChange={(value) => updateConfig({ closeOnLaunch: value as any })}
+                            onChange={() => updateConfig({ performanceMode: !config.performanceMode })}
                         />
-                    }
-                />
+                    </SettingsRow>
+                    <SettingsRow title={t("fullscreen")} description={t("fullscreen_desc")} colors={colors}>
+                        <Toggle
+                            checked={!!config.fullscreen}
+                            label={t("fullscreen")}
+                            colors={colors}
+                            onChange={async () => {
+                                if (!windowApi) {
+                                    toast.error(t("electron_required"));
+                                    return;
+                                }
+                                await windowApi.windowMaximize();
+                                const isMaximized = await windowApi.windowIsMaximized();
+                                updateConfig({ fullscreen: isMaximized });
+                            }}
+                        />
+                    </SettingsRow>
+                </div>
             </SettingsSection>
 
-            <SettingsSection colors={colors}>
-                <SettingsRow
-                    title={t("reset_settings")}
-                    description={t("reset_settings_desc")}
-                    colors={colors}
-                    danger
-                    icon={<Icons.Trash className="w-5 h-5" />}
-                >
+            <div className="space-y-3 border-t px-1 pt-4" style={{ borderColor: colors.outlineVariant }}>
+                <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm" style={{ color: colors.onSurfaceVariant }}>
+                        <span className="mr-3 font-semibold">{t('telemetry')}</span>{t('telemetry_desc')}
+                    </p>
+                    <Toggle
+                        checked={!!config.telemetryEnabled}
+                        colors={colors}
+                        label={t('telemetry')}
+                        onChange={() => {
+                            const newValue = !config.telemetryEnabled;
+                            updateConfig({ telemetryEnabled: newValue });
+                            toast.success(newValue ? t('telemetry_on') : t('telemetry_off'));
+                        }}
+                    />
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                    <p className="text-sm" style={{ color: colors.onSurfaceVariant }}>
+                        <span className="mr-3 font-semibold">{t("reset_settings")}</span>{t("reset_settings_desc")}
+                    </p>
                     <button
+                        type="button"
                         onClick={async () => {
                             if (confirm(t("reset_settings_confirm"))) {
                                 try {
@@ -112,14 +86,12 @@ export function LauncherTab({ config, updateConfig, colors }: SettingsTabProps) 
                                 }
                             }
                         }}
-                        className="h-10 px-4 rounded-lg border text-sm font-semibold transition inline-flex items-center gap-2 whitespace-nowrap text-red-500 border-red-500/40 hover:bg-red-500/10 hover:text-red-400"
-                        title={t("reset_settings")}
+                        className="shrink-0 text-sm font-semibold text-red-500 underline hover:text-red-400"
                     >
-                        <Icons.Trash className="w-4 h-4" />
                         {t("reset_settings")}
                     </button>
-                </SettingsRow>
-            </SettingsSection>
+                </div>
+            </div>
         </SettingsPage>
     );
 }

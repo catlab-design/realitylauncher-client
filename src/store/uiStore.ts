@@ -26,7 +26,7 @@ interface UiState {
     wardrobeMode: "microsoft" | "catskinc";
     setWardrobeMode: (mode: "microsoft" | "catskinc") => void;
 
-    settingsTab: "appearance" | "game" | "connections" | "language" | "launcher" | "resources" | "java" | "account" | "update";
+    settingsTab: "account" | "appearance" | "sound" | "game" | "java" | "resources" | "launcher";
     setSettingsTab: (tab: UiState['settingsTab']) => void;
 
     modals: {

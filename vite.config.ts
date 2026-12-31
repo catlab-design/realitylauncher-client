@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { version } from './package.json';
+
+// index.html shows it as %VITE_APP_VERSION%.
+process.env.VITE_APP_VERSION = version;
 
 export default defineConfig({
     plugins: [react(), tailwindcss()],

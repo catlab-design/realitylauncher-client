@@ -7,6 +7,8 @@ import type { LauncherConfig } from "../../../types/launcher";
 import type { SettingsTabProps } from "./AccountTab";
 import { useTranslation } from "../../../hooks/useTranslation";
 import { SettingsPage, SettingsSection, SettingsRow, Segmented, fieldClass, fieldStyle, buttonClass, buttonStyle, primaryButtonStyle } from "./SettingsUI";
+import { JvmPresetPicker } from "./JvmPresetPicker";
+import { globalPreset } from "../../../lib/jvmPreset";
 
 interface JavaInstallProgress {
     majorVersion: number;
@@ -193,7 +195,7 @@ export function JavaTab({ config, updateConfig, colors }: SettingsTabProps) {
                             }}
                             disabled={deletingJava === version}
                             className={buttonClass}
-                            style={{ backgroundColor: "rgba(239,68,68,0.12)", borderColor: "rgba(239,68,68,0.35)", color: "#ef4444" }}
+                            style={{ backgroundColor: "rgba(239,68,68,0.12)", borderColor: "transparent", color: "#ef4444" }}
                         >
                             <i className={`fa-solid ${deletingJava === version ? "fa-spinner fa-spin" : "fa-trash"}`}></i>
                             {deletingJava === version ? t('deleting') : t('clear')}
@@ -223,6 +225,22 @@ export function JavaTab({ config, updateConfig, colors }: SettingsTabProps) {
                                     { value: "graalvm", label: "Oracle GraalVM" },
                                 ]}
                                 onChange={(value) => updateConfig({ javaProvider: value })}
+                            />
+                        }
+                    />
+                    <SettingsRow
+                        colors={colors}
+                        icon={<i className="fa-brands fa-java text-lg"></i>}
+                        title={t('jvm_preset')}
+                        description={t('jvm_preset_desc')}
+                        below={
+                            <JvmPresetPicker
+                                value={globalPreset(config)}
+                                customArguments={config.javaArguments}
+                                language={config.language}
+                                colors={colors}
+                                onSelect={(choice) => { if (choice !== "inherit") updateConfig({ jvmPreset: choice }); }}
+                                onCustomArguments={(javaArguments) => updateConfig({ javaArguments, jvmPreset: "custom" })}
                             />
                         }
                     />

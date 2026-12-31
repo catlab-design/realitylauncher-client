@@ -134,6 +134,13 @@ declare global {
   }
 
   interface Window {
+    /** The start-up animation in index.html. */
+    __splash?: {
+      /** Settles when the logo is drawn. */
+      drawn: Promise<void>;
+      /** Turns white, runs `enlarge`, then fades to the page. Later calls do nothing. */
+      open: (enlarge: () => Promise<void>, skipAnimation?: boolean) => Promise<void>;
+    };
     api?: {
       
       getConfig: () => Promise<LauncherConfig>;
@@ -520,6 +527,7 @@ declare global {
       }) => Promise<any>;
       modrinthGetProject: (idOrSlug: string) => Promise<any>;
       modrinthGetVersions: (idOrSlug: string) => Promise<any>;
+      contentCheckUpdates: (instanceId: string, contentType: string, items: unknown[], minecraftVersion?: string, loader?: string) => Promise<boolean[]>;
       modrinthGetVersion: (versionId: string) => Promise<any>;
       modrinthDownload: (
         versionId: string,
