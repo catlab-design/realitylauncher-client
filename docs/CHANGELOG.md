@@ -1,3 +1,11 @@
+## [5.5.1] — 2026-12-31
+
+### Fixed
+- Selecting another account no longer brings back its old sign-in. This was listed under 5.4.16, but the 5.4.16 and 5.5.0 builds did not contain it.
+
+### Perf
+- The smooth JVM preset uses a smaller minimum young generation, so big modpacks collect less often while joining a server.
+
 ## [5.5.0] — 2026-12-31
 
 ### Added

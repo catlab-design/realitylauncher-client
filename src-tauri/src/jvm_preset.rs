@@ -55,11 +55,12 @@ fn flags(preset: Preset, java_major: i32) -> &'static [&'static str] {
         // Plain UseZGC is the older, slower kind on 21 and 22; later versions dropped the switch.
         Preset::Smooth if java_major >= 23 => &["-XX:+UseZGC"],
         Preset::Smooth if java_major >= 21 => &["-XX:+UseZGC", "-XX:+ZGenerational"],
-        // What Mojang ships for PCs that can't run ZGC.
+        // What Mojang ships for PCs that can't run ZGC, but with a smaller least size for new
+        // objects: at 20 % a big modpack in a 3 GB heap kept collecting while joining a server.
         Preset::Smooth => &[
             "-XX:+UnlockExperimentalVMOptions",
             "-XX:+UseG1GC",
-            "-XX:G1NewSizePercent=20",
+            "-XX:G1NewSizePercent=8",
             "-XX:G1ReservePercent=20",
             "-XX:MaxGCPauseMillis=50",
             "-XX:G1HeapRegionSize=32M",

@@ -24,6 +24,7 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import type { MicrosoftLoginStage } from "./auth/MicrosoftVerificationModal";
 import { isPageHidden } from "../lib/pageVisibility";
 import { effectiveVisuals } from "../lib/performanceMode";
+import { isSameAccount } from "../lib/accountTokens";
 import {
   FIRST_RUN_LOGIN_PROMPT_KEY,
   hasSeenFirstRunLoginPrompt,
@@ -457,6 +458,7 @@ function LauncherAppContent() {
           
           
           
+          useAuthStore.getState().rememberLiveTokens(normalized);
           const persisted = useAuthStore.getState().accounts;
           const existing = persisted.find(
             (a) => a.uuid === normalized.uuid && a.authType === normalized.authType,
@@ -1158,8 +1160,18 @@ function LauncherAppContent() {
     }
   };
 
-  const selectAccount = async (account: AuthSession) => {
+  const selectAccount = async (selected: AuthSession) => {
     setAccountManagerOpen(false);
+
+    // The remembered copies do not see tokens the backend renews. Without this, selecting an account
+    // would put its old tokens back, and leaving one would lose its new ones.
+    let account = selected;
+    try {
+      useAuthStore.getState().rememberLiveTokens(await window.api?.getSession?.());
+      account = useAuthStore.getState().accounts.find((a) => isSameAccount(a, selected)) ?? selected;
+    } catch (err) {
+      console.error("[Auth] Failed to read the backend session:", err);
+    }
 
     // Switch the backend first: pages refetch cloud data as soon as the UI session
     // changes, and would otherwise hit the previous (or no) backend session.

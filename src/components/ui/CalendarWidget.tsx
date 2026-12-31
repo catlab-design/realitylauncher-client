@@ -750,7 +750,7 @@ export function CalendarWidget({
                                                         <span className={`${isFull ? 'text-sm' : 'text-[10px]'} font-black uppercase tracking-[0.2em] opacity-40`} style={{ color: colors.onSurface }}>{language === 'th' ? 'กำหนดการ' : 'Agenda'}</span>
                                                         {isFull && instanceId && (
                                                             <button 
-                                                                onClick={() => (window as any).api?.openExternal?.(`https:
+                                                                onClick={() => (window as any).api?.openExternal?.(`https://reality.notpumpkins.dev/instances/${instanceId}/schedule`)}
                                                                 className="text-xs font-black text-blue-500 hover:opacity-70 uppercase"
                                                             >
                                                                 {language === 'th' ? 'แก้ไข' : 'MODIFY'}
